@@ -3,7 +3,7 @@
 # compiler contracts multiply+add and the PCM-reference check drifts.
 set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$ROOT/Work/fm1-base/mworm" || exit 1
+cd "$ROOT/src/fm1-base/mworm" || exit 1
 
 TMP="${TMPDIR:-/tmp}/mworm-coretests"
 mkdir -p "$TMP" "$TMP/t" "$TMP/fmui"

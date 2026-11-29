@@ -6,10 +6,10 @@ __pycache__/
 .flasher-venv/
 .toolchain/
 sdk/
-Work/fw-AC79_AIoT_SDK/
-Work/backups/
-Work/repos/
-Work/*.zip
+src/fw-AC79_AIoT_SDK/
+src/backups/
+src/repos/
+src/*.zip
 
 # Build products. The only committed binary is the ready-to-flash package.
 *.o
@@ -18,9 +18,9 @@ Work/*.zip
 *.dis
 *.bin
 *.fwsc
-Work/fm1-base/**/build/*
-!Work/fm1-base/mworm/build/
-!Work/fm1-base/mworm/build/m-worm.fwsc
+src/fm1-base/**/build/*
+!src/fm1-base/mworm/build/
+!src/fm1-base/mworm/build/m-worm.fwsc
 
 # Generated site / release output
 dist/

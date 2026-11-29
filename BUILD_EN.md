@@ -23,7 +23,7 @@ Adjust the paths for your machine.
 ## 3. Quick check without hardware (host)
 
 ```sh
-cd Work/fm1-base
+cd src/fm1-base
 python3 tools/build.py mworm --host
 mworm/build/host/m-worm_host mworm/tests/basic.txt mworm/build/host
 
@@ -37,14 +37,14 @@ The `-ffp-contract=off` flag in the tests is required: without it the compiler c
 ## 4. Device package
 
 ```sh
-cd Work/fm1-base
+cd src/fm1-base
 python3 tools/build.py mworm
 ```
 
 Output:
 
 ```text
-Work/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
+src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
 Build figures: image `482828 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Building this repository produces the bit-identical package: SHA256 `0629630fdb0df77ef4ab8dd86ce7d0c5644f13041e53050037bee435aa41d80a`.
@@ -54,7 +54,7 @@ Build figures: image `482828 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 
 ```sh
 cd <repository root>
 ./flash.sh --info
-./flash.sh Work/fm1-base/mworm/build/m-worm.fwsc
+./flash.sh src/fm1-base/mworm/build/m-worm.fwsc
 ```
 
 The first run creates `.flasher-venv` and installs `mido` + `python-rtmidi`. Use a data cable, keep the FM-1 powered on, and close other MIDI applications. The script asks for confirmation; `--yes` skips it.

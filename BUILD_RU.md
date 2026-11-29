@@ -23,7 +23,7 @@ export JIELI_TOOLCHAIN=/path/to/jieli-linux-toolchain
 ## 3. Быстрая проверка без железа (host)
 
 ```sh
-cd Work/fm1-base
+cd src/fm1-base
 python3 tools/build.py mworm --host
 mworm/build/host/m-worm_host mworm/tests/basic.txt mworm/build/host
 
@@ -37,14 +37,14 @@ cd ../..
 ## 4. Сборка пакета для устройства
 
 ```sh
-cd Work/fm1-base
+cd src/fm1-base
 python3 tools/build.py mworm
 ```
 
 Результат:
 
 ```text
-Work/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
+src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
 Контрольные числа сборки: образ `482828 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Если сборка из этого репозитория, пакет бит-идентичен приложенному: SHA256 `0629630fdb0df77ef4ab8dd86ce7d0c5644f13041e53050037bee435aa41d80a`.
@@ -54,7 +54,7 @@ Work/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```sh
 cd <корень репозитория>
 ./flash.sh --info
-./flash.sh Work/fm1-base/mworm/build/m-worm.fwsc
+./flash.sh src/fm1-base/mworm/build/m-worm.fwsc
 ```
 
 Первый запуск создаст `.flasher-venv` и поставит `mido` + `python-rtmidi`. Нужен data-кабель, FM-1 включён, другие MIDI-программы закрыты. Скрипт спрашивает подтверждение; `--yes` пропускает запрос.

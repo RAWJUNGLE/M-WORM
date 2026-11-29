@@ -49,7 +49,7 @@ TRACK → SEQ → OSC → AMP (E0/E3) → FLT1 / FLT2 (E1/E2) → SENDS → MAST
 Прошивка ставится с компьютера:
 
 ```sh
-./flash.sh Work/fm1-base/mworm/build/m-worm.fwsc
+./flash.sh src/fm1-base/mworm/build/m-worm.fwsc
 ```
 
 Скрипт сам создаст окружение и поставит зависимости при первом запуске. Полезные команды:
