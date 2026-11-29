@@ -2,7 +2,7 @@
 /* EXPERIMENTAL Bluetooth Classic (BR/EDR) inquiry (builder item BT_AUDIO, FELUCCA_BT_AUDIO): stage 1 of our own
  * Classic stack, docs/BT-CLASSIC.md §14. Written only from that fact sheet (cited as "BR §n") and
  * the Core specification; no vendor code. Included by io/console.c with the CDC console (USB_CONSOLE), else by
- * felucca.c; the radio carries BLE and BR/EDR at the same time (one start-up, ble/rf_share.h; the arbitration: §9.1 and
+ * felucca.c; the radio carries BLE and BR/EDR at the same time (one start-up, vendor/bt/ble/rf_share.h; the arbitration: §9.1 and
  * BTI_ACL_PRIO below). The registers are hal/fm1_bredr.h's.
  *
  *   1a  the BR/EDR block's clock and interrupts, by `btclk run` (the console): the radio's start-up
@@ -26,7 +26,7 @@
  * writes flash. */
 #include "fm1_ble.h"                               /* the radio's start-up (fm1_ble_rf_init), the LE block's init */
 #include "fm1_bredr.h"                             /* the BR/EDR block */
-#include "../ble/rf_share.h"                       /* the radio started once, shared with BLE (ble/ble_hw_wl82.c) */
+#include "../ble/rf_share.h"                                /* the radio started once, shared with BLE (vendor/bt/ble/ble_hw_wl82.c) */
 #if !FELUCCA_BLE
 #include "../ble/ble_vm.c"                         /* the stored trims in stock V15's VM (read only) */
 #endif

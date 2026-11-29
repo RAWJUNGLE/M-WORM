@@ -4,7 +4,7 @@
  * holds the app's render alone, never the computer's audio; the computer's audio comes in at plat_usb_play_gain's level
  * times MASTER (the square of its position), with USB AUDIO full after the tap at MASTER over both; muted, uac_play
  * still reads its ring (the read position moves as at any level, the stream stays primed).
- *   cc -Ibsp/chip -Ibsp/boards/fm1 tests/uac_mix_test.c [-DTEST_NO_OUT]   (TEST_NO_OUT: without usb_audio_out) */
+ *   cc -Ivendor/bsp/chip -Ivendor/bsp/boards/fm1 tests/uac_mix_test.c [-DTEST_NO_OUT]   (TEST_NO_OUT: without usb_audio_out) */
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>

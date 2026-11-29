@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 AND Apache-2.0
  * Copyright (C) 2026 Charles Vestal (from fm1-ble and fm1-ctl)
  * A few interface details repeat the JieLi AC79 SDK, Copyright (c) JIELI (Zhuhai Jieli Technology Co.,
- * Ltd.), under the Apache License 2.0 (LICENSES/Apache-2.0.txt): the cbuffer_t layout
+ * Ltd.), under the Apache License 2.0 (vendor/licenses/Apache-2.0.txt): the cbuffer_t layout
  * (include_lib/system/generic/circular_buf.h), the syscfg ids (include_lib/utils/syscfg/syscfg_id.h)
  * and the board's radio defaults (apps/demo/demo_ble/board/wl82/board.c). The rest is MPL-2.0 (LICENSE). */
 /* The rest of what the BT libraries call: libc and a heap, lbuf / cbuf, CRCs, interrupts, the

@@ -154,6 +154,19 @@ int worm_midi_pos(int k) { return k >= 0 && k < NMTRK ? MS[k].pos : 0; }
 /* ---- часы дорожек ---- */
 static int mrun(int m) { return W.run || (W.cur_run && W.mid && m == W.mpat); }   /* в STEP SEQUENCER без PLAY бежит только курсор выбранной дорожки (без звука) */
 static int32_t mstep_samples(int m) { static const float mul[3] = {.5f, 1.f, 2.f}; int s = W.mt[m].spd; if (s < 0 || s > 2) s = 1; return (int32_t)(WORM_FS * 60.f / W.bpm / 4.f / mul[s]); }
+/* Live Record MIDI-дорожки: тот же mTime, что у звуковых — реальный сдвиг или ближайшая граница шага. */
+int worm_rec_mt_midi(int k, int quant)
+{
+    if (k < 0 || k >= NMTRK) return -MT_MAX;
+    int32_t ss = mstep_samples(k); uint32_t unit = worm_step_len();
+    if (ss <= 0 || !unit) return -MT_MAX;
+    int32_t l = MLEFT(MS[k].due); if (l < 0) l = 0; if (l > ss) l = ss;
+    uint32_t off = (uint32_t)(ss - l), m;
+    if (quant) m = (off * 2u >= (uint32_t)ss) ? 100u * (uint32_t)ss / unit : 0u;
+    else m = off * 100u / unit;
+    if (m > 200u) m = 200u;
+    return (int)m - MT_MAX;
+}
 static void mreset(int m) { MS[m].loop = 0; MS[m].et = 0; MS[m].pd = 1; MS[m].pos = W.mt[m].dir == 1 ? W.mt[m].len - 1 : 0; MS[m].due = mnow + 1u; MS[m].live = 1; }
 static void madv(int m)
 {

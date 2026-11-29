@@ -59,9 +59,9 @@ build without a radio. Every build still takes the three SDK files a package nee
 
 ### Two Bluetooth stacks
 
-By default (`ble = true`), Bluetooth runs on JieLi's binary libraries from the SDK, through a shim (`ble/`). With
+By default (`ble = true`), Bluetooth runs on JieLi's binary libraries from the SDK, through a shim (`vendor/ble/`). With
 `ble_stack = "own"` it runs instead on Henri David's stack from [Optimist](https://github.com/w0ts/optimist),
-in `bt/` under MPL-2.0, with felucca-bsp's radio drivers. Nothing of JieLi's is linked, there is no shim and no
+in `vendor/bt/` under MPL-2.0, with felucca-bsp's radio drivers. Nothing of JieLi's is linked, there is no shim and no
 task, and the build checks it. The radio calibrates itself at every start, so an FM-1 whose stock calibration was
 overwritten works the same. The own stack is smaller and does more:
 

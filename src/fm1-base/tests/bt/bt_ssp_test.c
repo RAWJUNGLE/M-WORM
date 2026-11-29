@@ -10,10 +10,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
-#include "../../bt/br/bt_sha256.c"
-#include "../../bt/br/bt_safer.c"
-#include "../../bt/br/bt_lmp.c"
-#include "../../bt/br/bt_ssp.c"
+#include "../../vendor/bt/br/bt_sha256.c"
+#include "../../vendor/bt/br/bt_safer.c"
+#include "../../vendor/bt/br/bt_lmp.c"
+#include "../../vendor/bt/br/bt_ssp.c"
 
 static int fails;
 static void check(const char *what, int ok)

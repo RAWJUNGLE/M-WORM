@@ -56,7 +56,7 @@ Apache-2.0: the radio start-up writes of M-VAVE's stock FM-1 V15 firmware (Copyr
 M-VAVE, Apache-2.0 in https://github.com/m-vave/fm1_open), which are JieLi's rf_init (wl_rf_common.a,
 btctrler.a; Copyright (c) 2024-2026 Zhuhai Jieli Technology Co., Ltd., Apache-2.0 in its AC79 AIoT SDK,
 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK), recorded in an emulator and packed by Optimist; its header
-states the changes (Apache-2.0 section 4(b)). A firmware built with it ships LICENSES/Apache-2.0.txt.
+states the changes (Apache-2.0 section 4(b)). A firmware built with it ships vendor/licenses/Apache-2.0.txt.
 
 chip/fm1_rf_cal.h is Apache-2.0: the 2.4 GHz radio's calibration (the VCO bank scan, the RX filter, TX LO and RX DC
 trims) rewritten in C from JieLi's wl_rf_common.a (Copyright (c) 2024-2026 Zhuhai Jieli Technology Co., Ltd.,

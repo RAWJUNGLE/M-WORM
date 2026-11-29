@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Charles Vestal (from fm1-radio)
  * The WL_* constants, WL_STA_DAT and the other driver settings repeat the JieLi AC79 SDK's
  * apps/common/net/wifi_conf.c, Copyright (c) JIELI (Zhuhai Jieli Technology Co., Ltd.), under the Apache
- * License 2.0 (LICENSES/Apache-2.0.txt), so the SDK's binary libraries link against them. The rest is MPL-2.0
+ * License 2.0 (vendor/licenses/Apache-2.0.txt), so the SDK's binary libraries link against them. The rest is MPL-2.0
  * (LICENSE). */
 /* WiFi shim: the symbols JieLi's WiFi/lwIP/WPA libraries need beyond what the BLE shim provides.
  * Organised by category; each stub does the minimum the library expects. */

@@ -24,12 +24,12 @@ run() {
         FAIL=1
     fi
 }
-run encoder sh -c "$CC -O2 -w -Ibsp/chip -Ibsp/boards/fm1 -o $OUT/encoder_test tests/encoder_test.c && $OUT/encoder_test"
-run trs sh -c "$CC -O2 -w -Ibsp/chip -Ibsp/boards/fm1 -Idevice -o $OUT/trs_test tests/trs_test.c && $OUT/trs_test"
+run encoder sh -c "$CC -O2 -w -Ivendor/bsp/chip -Ivendor/bsp/boards/fm1 -o $OUT/encoder_test tests/encoder_test.c && $OUT/encoder_test"
+run trs sh -c "$CC -O2 -w -Ivendor/bsp/chip -Ivendor/bsp/boards/fm1 -Idevice -o $OUT/trs_test tests/trs_test.c && $OUT/trs_test"
 # USB audio around a render block (device/uac_mix.h) on felucca-bsp's usb.c: the recording without the computer's audio,
 # the computer's at plat_usb_play_gain and MASTER, muted still read; and without usb_audio_out
-run uac-mix sh -c "$CC -std=c99 -O2 -w -Ibsp/chip -Ibsp/boards/fm1 -o $OUT/uac_mix_test tests/uac_mix_test.c && \
-    $OUT/uac_mix_test && $CC -std=c99 -O2 -w -Ibsp/chip -Ibsp/boards/fm1 -DTEST_NO_OUT -o $OUT/uac_mix_test_noout \
+run uac-mix sh -c "$CC -std=c99 -O2 -w -Ivendor/bsp/chip -Ivendor/bsp/boards/fm1 -o $OUT/uac_mix_test tests/uac_mix_test.c && \
+    $OUT/uac_mix_test && $CC -std=c99 -O2 -w -Ivendor/bsp/chip -Ivendor/bsp/boards/fm1 -DTEST_NO_OUT -o $OUT/uac_mix_test_noout \
     tests/uac_mix_test.c && $OUT/uac_mix_test_noout"
 run storage sh -c "$CC -O2 -w -o $OUT/storage_test tests/storage_test.c && $OUT/storage_test"
 run storage-pool sh -c "$CC -O2 -std=c99 -Wall -Wextra -Werror -Wno-unused-function -o $OUT/storage_pool_test \
@@ -50,8 +50,8 @@ run gen-words "$PY" tests/gen_words_test.py
 # its port (unusual names, the loader under a new name, M-VAVE's Open firmware, resume's check, package checksums),
 # and writing the resource region after it
 if command -v node >/dev/null 2>&1; then
-    run installer-boot node tests/installer_boot_test.mjs web/m-bootloader/fm1-uboot-1.2.fwsc
-    run installer-ports node tests/installer_ports_test.mjs web/m-bootloader/fm1-uboot-1.2.fwsc
+    run installer-boot node tests/installer_boot_test.mjs vendor/m-bootloader/fm1-uboot-1.2.fwsc
+    run installer-ports node tests/installer_ports_test.mjs vendor/m-bootloader/fm1-uboot-1.2.fwsc
     run installer-res node tests/installer_res_test.mjs   # the resource region after an install (Updater.installRes)
 else
     echo "  skip installer-boot (no node)"
@@ -73,7 +73,7 @@ else
 fi
 PKG=template/build/template.fwsc
 if [ -f "$PKG" ]; then
-    run ota-entry sh -c "$CC -w -o $OUT/ota_test tests/ota_test.c && $OUT/ota_test $PKG web/m-bootloader/fm1-uboot-1.2.fwsc"
+    run ota-entry sh -c "$CC -w -o $OUT/ota_test tests/ota_test.c && $OUT/ota_test $PKG vendor/m-bootloader/fm1-uboot-1.2.fwsc"
     run update-loader sh -c "head -c 60000 template/build/template.bin > $OUT/old_app.bin && \
         $PY tools/fm1pkg_make.py $OUT/old_app.bin template/build/loader/ota.bin $OUT/old.fwsc >/dev/null && \
         $CC -w -o $OUT/ldr_test tests/ldr_test.c && $OUT/ldr_test $OUT/old.fwsc $PKG"
@@ -95,7 +95,7 @@ else
 fi
 run mirror-png "$PY" tools/fm1_mirror.py $OUT/mirror.png --from $OUT/mirror/stream.syx
 run template template/build/host/template_host template/tests/basic.txt template/build/host
-# the own Bluetooth stack (bt/, Optimist's: ble_stack = "own"): its link layer, host, pairing, BLE-MIDI, central, the
+# the own Bluetooth stack (vendor/bt/, Optimist's: ble_stack = "own"): its link layer, host, pairing, BLE-MIDI, central, the
 # radio driver against a fake engine, FM-1 to FM-1, and BR/EDR (A2DP) pieces; UBSan, and ASan where its runtime runs
 if sh tests/bt/run.sh; then :; else FAIL=1; fi
 # the template as an .rfm1 (tools/build.py --rfm1: the host simulator in WebAssembly for host apps), driven as a host

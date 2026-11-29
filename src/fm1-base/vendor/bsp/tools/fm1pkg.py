@@ -17,7 +17,7 @@ The layout values (offsets, flags, descriptor addresses, header fields) are
 facts of the FM-1 flash layout and the SDK file formats.
 
 The three SDK files (uboot.boot, cfg_tool.bin, eq_cfg_hw.bin) are Apache-2.0, not GPL:
-ship LICENSES/Apache-2.0.txt with every package (LICENSING.md; make_site.py and
+ship vendor/licenses/Apache-2.0.txt with every package (LICENSING.md; make_site.py and
 build.py --release do).
 
   fm1pkg.py APP.bin OTA.bin OUT.fwsc [--product FM-1_9XY] [--key 0x980F]

@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../bt/br/bt_inq_core.c"
+#include "../../vendor/bt/br/bt_inq_core.c"
 
 static int fails;
 static void check(const char *what, int ok)

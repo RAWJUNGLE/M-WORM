@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal */
 /* Bluetooth MIDI devices on the own stack (fm1.toml ble_central = true with ble_stack = "own"): the FM-1 scans for
- * BLE-MIDI peripherals and connects to one as the central (bt/ble: ble_ll_scan, ble_scan.c's table, ble_central.c;
+ * BLE-MIDI peripherals and connects to one as the central (vendor/bt/ble: ble_ll_scan, ble_scan.c's table, ble_central.c;
  * docs/bt/BLE-STACK.md §9). One link at a time: while connected to a device, a computer cannot connect to the FM-1
  * (JieLi's build keeps both). Its MIDI comes in as PORT_BLE from TO_BLE_DEV (cable 1, bt_own.c ble_app_midi_in).
  * Part of bt_own.c. */

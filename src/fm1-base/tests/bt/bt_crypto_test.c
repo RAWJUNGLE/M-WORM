@@ -5,10 +5,10 @@
 #include <string.h>
 #include <stdint.h>
 
-#include "../../bt/br/bt_safer.h"
-#include "../../bt/br/bt_sha256.h"
-#include "../../bt/br/bt_sha256.c"
-#include "../../bt/br/bt_safer.c"
+#include "../../vendor/bt/br/bt_safer.h"
+#include "../../vendor/bt/br/bt_sha256.h"
+#include "../../vendor/bt/br/bt_sha256.c"
+#include "../../vendor/bt/br/bt_safer.c"
 #include "bt_crypto_vectors.h"
 
 static int fails;

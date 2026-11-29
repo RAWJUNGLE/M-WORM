@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]
-MBOOT_VERSION = "1.2"                             # web/m-bootloader/fm1-uboot-X.Y.fwsc: a new release is a new file and this
+MBOOT_VERSION = "1.2"                             # vendor/m-bootloader/fm1-uboot-X.Y.fwsc: a new release is a new file and this
 sys.path.insert(0, str(SRC / "tools"))
 from build import read_conf  # noqa: E402
 
@@ -138,11 +138,11 @@ def main(app, pkg, version, out):
             raise SystemExit(f"{res_src}: {e}")
         shutil.copy(res_src, out / "firmware" / res_name)
     # m-bootloader (MIT), which the installer offers to install after the firmware, with its licence
-    boot = SRC / "web" / "m-bootloader" / f"fm1-uboot-{MBOOT_VERSION}.fwsc"
+    boot = SRC / "vendor" / "m-bootloader" / f"fm1-uboot-{MBOOT_VERSION}.fwsc"
     boot_name = f"m-bootloader-{MBOOT_VERSION}.fwsc"
     shutil.copy(boot, out / "firmware" / boot_name)
-    shutil.copy(SRC / "web" / "m-bootloader" / "LICENSE", out / "firmware" / "m-bootloader-LICENSE.txt")
-    for lic in sorted((SRC / "LICENSES").glob("*.txt")):   # the packages' parts under other licences (the JieLi SDK
+    shutil.copy(SRC / "vendor" / "m-bootloader" / "LICENSE", out / "firmware" / "m-bootloader-LICENSE.txt")
+    for lic in sorted((SRC / "vendor" / "licenses").glob("*.txt")):   # the packages' parts under other licences (the JieLi SDK
         shutil.copy(lic, out / "firmware" / lic.name)      # files, an own-stack build's Apache / BSD parts): beside them
     # the installer
     html = (SRC / "web" / "installer.html").read_text(encoding="utf-8")

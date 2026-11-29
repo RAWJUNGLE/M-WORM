@@ -25,11 +25,10 @@ Adjust the paths for your machine.
 ```sh
 cd src/fm1-base
 python3 tools/build.py mworm --host
-mworm/build/host/m-worm_host mworm/tests/basic.txt mworm/build/host
 
 # core regressions
 cd ../..
-./scripts/run_core_tests.sh        # 28 PASS / 0 FAIL / 3 SKIP
+./scripts/run_core_tests.sh        # 29 PASS / 0 FAIL / 3 SKIP
 ```
 
 The `-ffp-contract=off` flag in the tests is required: without it the compiler contracts multiply+add and the PCM reference drifts.
@@ -47,7 +46,7 @@ Output:
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Build figures: image `482828 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Building this repository produces the bit-identical package: SHA256 `0629630fdb0df77ef4ab8dd86ce7d0c5644f13041e53050037bee435aa41d80a`.
+Build figures: image `483356 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Building this repository produces the bit-identical package: SHA256 `1e663b4bbb445f748bfbf720e2bddd763fc864167f8d16e0036b3cbc46dc3289`.
 
 ## 5. Flashing
 
@@ -64,4 +63,4 @@ The first run creates `.flasher-venv` and installs `mido` + `python-rtmidi`. Use
 - `python3 tools/build.py mworm --host` — fastest source check without the toolchain.
 - `./flash.sh --info` — checks whether the FM-1 is visible.
 - Stage 1 may normally report “OTA loader did not appear”, and stage 2 “FM-1 did not return after reboot”; power-cycle the device and run `./flash.sh --info` again.
-- Do not modify the flashing protocol or tools: `mworm_flash.py`, `flash.sh`, `tools/build.py`, `web/fm1ota.js`, `web/fm1pkg.js`, `bsp/tools/*`.
+- Do not modify the flashing protocol or tools: `mworm_flash.py`, `flash.sh`, `tools/build.py`, `web/fm1ota.js`, `web/fm1pkg.js`, `vendor/bsp/tools/*`.

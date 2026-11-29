@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal (from fm1-ble and fm1-ctl) */
-/* The radio (FM1B_BLE, FM1B_WIFI): the platform JieLi's libraries run on (the shim in ble/shim asks for interrupts,
+/* The radio (FM1B_BLE, FM1B_WIFI): the platform JieLi's libraries run on (the shim in vendor/ble/shim asks for interrupts,
  * a clock, delays, a log, a store), a radio's start (its log, the render held while it calibrates), and Bluetooth
  * MIDI (FM1B_BLE): JieLi's BT stack (btctrler.a, btstack.a, wl_rf_common.a: Apache-2.0, binary only), started at
  * every boot, as the stock firmware does, unless the last radio run ended in a crash or a watchdog reset (then by
@@ -292,7 +292,7 @@ extern int syscfg_read(uint16_t id, void *buf, uint16_t len);
 extern int syscfg_write(uint16_t id, void *buf, uint16_t len);
 /* the BT address: the one kept, or one made from the chip's unique data (the SDK's own fallback is
  * a random one, kept) */
-#define CFG_BT_MAC_ADDR 1                         /* the shim's own syscfg record (ble/shim/misc.c; the SDK's id is 102,
+#define CFG_BT_MAC_ADDR 1                         /* the shim's own syscfg record (vendor/ble/shim/misc.c; the SDK's id is 102,
                                                    * but only the shim reads it): kept 1, the address every FM-1 has */
 const uint8_t *bt_get_mac_addr(void)
 {
@@ -453,7 +453,7 @@ static void radio_stuck_check(void)               /* still starting after 3 s: s
 /* ---- Bluetooth MIDI */
 static volatile uint8_t ble_state;
 
-/* ---- MIDI both ways (ble/midi/le_midi.c); everything here runs in the main loop */
+/* ---- MIDI both ways (vendor/ble/midi/le_midi.c); everything here runs in the main loop */
 extern int ble_midi_send_many(int link, const uint32_t *pkts, const uint16_t *ms, int n);
 extern int ble_midi_connected(int link);
 static uint32_t ble_rx_count, ble_tx_count;
@@ -655,7 +655,7 @@ static void ble_midi_drain(int l)                 /* main loop: what waits for l
 
 /* ---- the stack */
 #if FM1B_BLE_OWN
-#include "bt_own.c"                               /* Optimist's own (bt/): no JieLi library, no shim */
+#include "bt_own.c"                               /* Optimist's own (vendor/bt/): no JieLi library, no shim */
 #else
 static volatile uint32_t ble_events;
 extern void btstack_init(void);

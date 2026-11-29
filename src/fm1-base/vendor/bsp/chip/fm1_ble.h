@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only OR MPL-2.0 */
 /* FM-1 (AC791N / WL82) BLE baseband: the registers, the link-column port, the interrupt lines and the radio
- * bring-up, for the route C driver (src/ble/ble_hw_wl82.c, FELUCCA_BLE). Written only from the clean-room fact
+ * bring-up, for the route C driver (vendor/bt/ble/ble_hw_wl82.c, FELUCCA_BLE). Written only from the clean-room fact
  * sheet docs/BLE-HW-FACTS.md (branch feat/ble-facts, 41b7374; §14-§17 from d907ce3): every register access names its
  * section there as "HW §n". Nothing in this file ran on a real FM-1; the emulator models only the baseband engine
  * (fm1-emulator feat/ble-engine), not the radio analog side.
@@ -172,7 +172,7 @@ static uint32_t fm1_ble_pll_tbl[81 * 3] __attribute__((aligned(4)));
 #define FM1_BT_AGC_DATA  (*(volatile uint32_t *)0x2FD9Cu)   /* HW §2.2: its data port, 128 words */
 
 /* The radio in stock's second-boot order (HW §16.1), with the stored trims (the data of VM 106, 107, 108, 187:
- * src/ble/ble_vm.c found them in the VM or in Optimist's copy; without them the caller never gets here, §15.4):
+ * vendor/bt/ble/ble_vm.c found them in the VM or in Optimist's copy; without them the caller never gets here, §15.4):
  *   HW §16.1 groups 2-13   the Wi-Fi front end the BT RF init runs first (HW §5.2), from the captured program
  *                          (hal/fm1_ble_rf.h, build/gen/ble_rf_tables.h), the trim fields byte by byte (§16.4),
  *                          our own VCO scan (group 7);
@@ -270,7 +270,7 @@ static void fm1_ble_bb_init(uint32_t base, uint32_t size)
 }
 
 /* The interrupt entries (as fm1_isr.S), here so a build without BLE carries none of it. The C bodies are the
- * driver's (src/ble/ble_hw_wl82.c). */
+ * driver's (vendor/bt/ble/ble_hw_wl82.c). */
 void ble_wl82_event_irq(void);
 void ble_wl82_rx_irq(void);
 __asm__(".section .text.isr_ble_event,\"ax\",@progbits\n"

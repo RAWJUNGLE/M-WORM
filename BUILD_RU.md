@@ -25,11 +25,10 @@ export JIELI_TOOLCHAIN=/path/to/jieli-linux-toolchain
 ```sh
 cd src/fm1-base
 python3 tools/build.py mworm --host
-mworm/build/host/m-worm_host mworm/tests/basic.txt mworm/build/host
 
 # регрессии ядра
 cd ../..
-./scripts/run_core_tests.sh        # 28 PASS / 0 FAIL / 3 SKIP
+./scripts/run_core_tests.sh        # 29 PASS / 0 FAIL / 3 SKIP
 ```
 
 Флаг `-ffp-contract=off` в тестах обязателен — без него компилятор сворачивает умножение со сложением и PCM-эталон расходится.
@@ -47,7 +46,7 @@ python3 tools/build.py mworm
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Контрольные числа сборки: образ `482828 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Если сборка из этого репозитория, пакет бит-идентичен приложенному: SHA256 `0629630fdb0df77ef4ab8dd86ce7d0c5644f13041e53050037bee435aa41d80a`.
+Контрольные числа сборки: образ `483356 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Если сборка из этого репозитория, пакет бит-идентичен приложенному: SHA256 `1e663b4bbb445f748bfbf720e2bddd763fc864167f8d16e0036b3cbc46dc3289`.
 
 ## 5. Прошивка
 
@@ -64,4 +63,4 @@ cd <корень репозитория>
 - `python3 tools/build.py mworm --host` — самая быстрая проверка исходников без toolchain.
 - `./flash.sh --info` — видит ли система FM-1.
 - Стадия 1 прошивки может штатно писать «OTA-загрузчик не появился», стадия 2 — «FM-1 не вернулся после перезагрузки»; после этого выключи/включи питание и снова проверь `./flash.sh --info`.
-- Протокол и инструменты прошивки менять нельзя: `mworm_flash.py`, `flash.sh`, `tools/build.py`, `web/fm1ota.js`, `web/fm1pkg.js`, `bsp/tools/*`.
+- Протокол и инструменты прошивки менять нельзя: `mworm_flash.py`, `flash.sh`, `tools/build.py`, `web/fm1ota.js`, `web/fm1pkg.js`, `vendor/bsp/tools/*`.

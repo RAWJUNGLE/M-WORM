@@ -37,7 +37,7 @@ const crc16 = (d) => { let c = 0; for (let i = 0; i < d.length; i++) c = ((c << 
 const ufwDec = (b, n) => { for (let i = 0, k = 0xFFFF; i < n; i++) { b[i] ^= k & 0xFF; k = ((k << 1) ^ (k & 0x8000 ? 0x1021 : 0)) & 0xFFFF; } return b; };
 
 // a damaged or wrong file, caught before anything is sent: the UFW header's CRC, its entry list's, and each part's
-// (bsp/tools/fm1pkg.py ufw() writes them). Throws an Error saying which; returns nothing when all match
+// (vendor/bsp/tools/fm1pkg.py ufw() writes them). Throws an Error saying which; returns nothing when all match
 export function checkUfw(image) {
   const rd16 = (b, o) => b[o] | (b[o + 1] << 8);
   const rd32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;

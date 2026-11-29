@@ -92,14 +92,14 @@ app.h); the build prints what it has.
   boot_pack = true           .ram_text and .data stored LZMA-packed (tools/boot_pack.py, Melodee's; device/boot_lzma.h): the
                              boot unpacks them, the decoder's tables in the pool before it is cleared (about 9 KB of
                              flash back on a large app)
-  ble_stack = "own"          with ble: Optimist's own Bluetooth stack (bt/: Henri David's, docs/bt/BLE-STACK.md;
+  ble_stack = "own"          with ble: Optimist's own Bluetooth stack (vendor/bt/: Henri David's, docs/bt/BLE-STACK.md;
                              FM1B_BLE_OWN) instead of JieLi's libraries: nothing of the SDK's linked, no shim
   ble_pairing = true         with ble_stack = "own": pairing and an encrypted link (LE legacy pairing, Just Works),
                              the bond kept in OBJ_BLE; without it a pairing is refused (macOS and iOS connect anyway)
-  ble = true                 Bluetooth MIDI (FM1B_BLE): ble/ on JieLi's BT libraries, from the AC79 SDK ($AC79_SDK);
+  ble = true                 Bluetooth MIDI (FM1B_BLE): vendor/ble/ on JieLi's BT libraries, from the AC79 SDK ($AC79_SDK);
                              --no-ble builds without it (NAME-usb.fwsc), and the build checks nothing of JieLi's is in
   wifi = true                WiFi (FM1B_WIFI): a station on JieLi's WiFi libraries and the SDK's lwIP (built from its
-                             sources), on the same shim (ble/shim, ble/wifi) with fm1-radio's RAM split (device/
+                             sources), on the same shim (vendor/ble/shim, vendor/ble/wifi) with fm1-radio's RAM split (device/
                              app_wifi.ld). Not with ble (yet)
   net = ["net/stream.c"]     with wifi: the app's network code (lwIP's sockets), compiled as the SDK builds code that
                              talks lwIP (its flags and headers), relative to APP_DIR (globs too: "tls/src/**/*.c"); it
@@ -137,7 +137,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1]        # fm1-base
-BSP = SRC / "bsp"                                 # felucca-bsp (git submodule)
+BSP = SRC / "vendor" / "bsp"                                 # felucca-bsp (git submodule)
 APP = OUT = GEN = LDR = ROOT = None               # set by main() from APP_DIR
 CONF = {}
 sys.path.insert(0, str(SRC / "tools"))
@@ -167,7 +167,7 @@ SDK_SHA256 = {
 PRODUCT = None                      # package identity (fm1.toml id_prefix; see main)
 VERSION = None                      # APP_VERSION for release builds (default: "DEV", device/unity.c)
 BLE = False                         # fm1.toml ble = true, unless --no-ble
-OWN = False                         # with BLE: fm1.toml ble_stack = "own" (bt/, no JieLi library)
+OWN = False                         # with BLE: fm1.toml ble_stack = "own" (vendor/bt/, no JieLi library)
 WIFI = False                        # fm1.toml wifi = true
 CPU2 = False                        # fm1.toml cpu2 = true (FM1B_CPU2=0 / 1 in the environment: without / with)
 STEM = None                         # the build's file names: NAME, or NAME-usb (--no-ble)
@@ -402,7 +402,7 @@ def inc(*dirs):
 
 
 # ---- Bluetooth: JieLi's BT libraries (Apache-2.0, binary only; never in git) and a few SDK sources, on the shim
-# (ble/shim) and the MIDI service (ble/midi)
+# (vendor/ble/shim) and the MIDI service (vendor/ble/midi)
 BLE_LIBS = ["btctrler.a", "btstack.a", "crypto_toolbox_Osize.a", "lib_ccm_aes.a", "wl_rf_common.a"]
 BLE_SDK_SRC = ["apps/common/config/bt_profile_config.c",
                "apps/common/config/log_config/lib_btctrler_config.c",
@@ -506,7 +506,7 @@ def ble_trim(dst):
 # WiFi: the SDK's no-SDRAM builds (demo_audio) link the _sfc variants: smaller buffers, code from flash (fm1-radio's)
 WIFI_LIBS = ["wl_wifi_sta_sfc.a", "wpasupplicant.a", "hsm.a"]
 RADIO_LIBS = ["crypto_toolbox_Osize.a", "lib_ccm_aes.a", "wl_rf_common.a"]   # (either radio's)
-# lwIP from the SDK's sources (its _sfc project's files and flags), with ble/lwip/lwipopts_sfc.h: a wider TCP window
+# lwIP from the SDK's sources (its _sfc project's files and flags), with vendor/ble/lwip/lwipopts_sfc.h: a wider TCP window
 LWIP_DIRS = ["src/api", "src/core", "src/core/ipv4", "src/netif", "port", "apps/sock_api", "apps/dhcp_srv", "apps/ntp"]
 LWIP_SKIP = {"bridgeif.c", "bridgeif_fdb.c", "lowpan6.c", "lowpan6_ble.c", "lowpan6_common.c", "slipif.c", "zepif.c",
              "bt_ethernetif.c", "lte_ethernetif.c", "wired_ethernetif.c", "ext_wireless_ethernetif.c",
@@ -553,7 +553,7 @@ def radio_units():
         for f in WIFI_LIBS:
             shutil.copy(sdk / "cpu/wl82/liba" / f, dst / "lib" / f)
         (dst / ".copied_wifi").write_text("")
-    flags = [*inc(*(dst / d for d in BLE_INC + WIFI_INC * WIFI)), *inc(SRC / "ble" / "shim")]
+    flags = [*inc(*(dst / d for d in BLE_INC + WIFI_INC * WIFI)), *inc(SRC / "vendor" / "ble" / "shim")]
     if WIFI:
         flags += ["-DSHIM_WIFI=1"]
     if CONF.get("ble_stack_kb"):                  # the Bluetooth tasks' stacks, KB each (default 8)
@@ -562,7 +562,7 @@ def radio_units():
         flags.append(f"-DSHIM_BLE_HEAP_KB={int(CONF['ble_heap_kb'])}u")
     o = OUT / "ble" / "o"
     o.mkdir(parents=True, exist_ok=True)
-    units = [("cc", "-c", SRC / "ble" / "shim" / "ctx.S", "-o", o / "ctx.o")]
+    units = [("cc", "-c", SRC / "vendor" / "ble" / "shim" / "ctx.S", "-o", o / "ctx.o")]
     objs = [o / "ctx.o"]
     # the SDK demo's app_config.h picks its BLE demo with #defines (a -D cannot override them): the peripheral alone
     # (TRANS_DATA_EN), or with ble_central one link as a peripheral and one as a central (TRANS_MULTI_BLE_EN: the
@@ -586,17 +586,17 @@ def radio_units():
         (dst / cfg).write_text(text)
         for f in o.glob("*.o"):
             f.unlink()                            # (built for the other configuration)
-    ble_only = [*(SRC / "ble" / "midi").glob("*.c"), *[dst / s for s in BLE_SDK_SRC]] if BLE else []
-    for f in [*(SRC / "ble" / "shim").glob("*.c"), *ble_only]:
+    ble_only = [*(SRC / "vendor" / "ble" / "midi").glob("*.c"), *[dst / s for s in BLE_SDK_SRC]] if BLE else []
+    for f in [*(SRC / "vendor" / "ble" / "shim").glob("*.c"), *ble_only]:
         units.append(("cc", *BLE_CF, *flags, "-c", f, "-o", o / (f.stem + ".o")))
         objs.append(o / (f.stem + ".o"))
     if WIFI:
-        lwip_inc = [*inc(SRC / "ble" / "lwip"), *flags, *inc(*(dst / d for d in LWIP_INC))]
+        lwip_inc = [*inc(SRC / "vendor" / "ble" / "lwip"), *flags, *inc(*(dst / d for d in LWIP_INC))]
         for d in LWIP_DIRS:
             for f in sorted((dst / "lwip" / d).glob("*.c")):
                 units.append(("cc", *BLE_CF, *LWIP_CF, *lwip_inc, "-c", f, "-o", o / ("lwip_" + f.stem + ".o")))
                 objs.append(o / ("lwip_" + f.stem + ".o"))
-        for f in (SRC / "ble" / "wifi").glob("*.c"):
+        for f in (SRC / "vendor" / "ble" / "wifi").glob("*.c"):
             units.append(("cc", *BLE_CF, *LWIP_CF, *lwip_inc, "-c", f, "-o", o / ("wifi_" + f.stem + ".o")))
             objs.append(o / ("wifi_" + f.stem + ".o"))
         app_inc = inc(APP, SRC / "include", GEN, *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])
@@ -624,10 +624,10 @@ def build_app():
     flags = [*CFLAGS, *FPU, *inc(BSP / "chip", BSP / "boards" / "fm1", SRC / "device", SRC / "include", SRC / "lib", APP, GEN,
                                  *(APP / d for d in CONF.get("include", []) + CONF.get("device_include", [])))]
     if BLE and OWN:                               # the own stack: its units in the unity build (device/bt_own.c)
-        flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "bt" / "ble", SRC / "bt" / "br")]
+        flags += ["-DFM1B_BLE=1", "-DFM1B_BLE_OWN=1", *inc(SRC / "vendor" / "bt" / "ble", SRC / "vendor" / "bt" / "br")]
         if CONF.get("ble_central"):
             flags.append("-DFM1B_BLE_CENTRAL=1")
-        if CONF.get("bt_audio"):                   # Bluetooth audio out (A2DP source, bt/br)
+        if CONF.get("bt_audio"):                   # Bluetooth audio out (A2DP source, vendor/bt/br)
             flags.append("-DFM1B_BT_AUDIO=1")
             if CONF.get("bt_log"):                 # its step-by-step lines on the radio's log (fm1_remote.py log)
                 flags.append("-DFM1B_BT_LOG=1")
@@ -638,11 +638,11 @@ def build_app():
         if not (GEN / "ble_rf_tables.h").exists() or (GEN / "ble_rf_tables.h").read_bytes() != tables:
             (GEN / "ble_rf_tables.h").write_bytes(tables)
     elif BLE:
-        flags += ["-DFM1B_BLE=1", *inc(SRC / "ble" / "shim")]
+        flags += ["-DFM1B_BLE=1", *inc(SRC / "vendor" / "ble" / "shim")]
         if CONF.get("ble_central"):
             flags.append("-DFM1B_BLE_CENTRAL=1")
     if WIFI:
-        flags += ["-DFM1B_WIFI=1", "-DSHIM_WIFI=1", *inc(SRC / "ble" / "shim")]
+        flags += ["-DFM1B_WIFI=1", "-DSHIM_WIFI=1", *inc(SRC / "vendor" / "ble" / "shim")]
     flags += opt_flags()
     for key, flag in (("usb_audio_in", "FM1B_UAC"), ("usb_audio_out", "FM1B_UAC_OUT")):
         if key in CONF and flag not in os.environ:
@@ -770,7 +770,7 @@ def mul64_near_loads(dis, window=4):
     before it, or one after it before its product is used (using it waits for the multiply). On the FM-1 such code
     now and then leaves a register a bit off, most of all beside 16-bit loads (felucca-bsp docs/CPU.md); a
     multiply in a helper of its own (noinline) is clear of it"""
-    # vsnprintf (ble/wifi): its 64-bit digits are a divide and a multiply a few times a log line, not a hot loop
+    # vsnprintf (vendor/ble/wifi): its 64-bit digits are a divide and a multiply a few times a log line, not a hot loop
     found, fn, body, skip = [], "", [], set(CONF.get("mul64_check_skip", [])) | {"vsnprintf"}
 
     def scan():

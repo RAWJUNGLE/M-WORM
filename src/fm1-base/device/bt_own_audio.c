@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal */
-/* Bluetooth audio on the own stack (fm1.toml bt_audio = true, with ble_stack = "own": FM1B_BT_AUDIO): bt/br,
+/* Bluetooth audio on the own stack (fm1.toml bt_audio = true, with ble_stack = "own": FM1B_BT_AUDIO): vendor/bt/br,
  * Henri David's BR/EDR stack from Optimist (docs/bt/BT-CLASSIC.md), an A2DP source to headphones and speakers: the
  * inquiry, the page, Secure Simple Pairing, L2CAP, AVDTP and AOSP's SBC encoder. The render's output goes to
  * bt_audio_feed (main_fm1.c), the main loop runs bti_poll. Part of bt_own.c. */

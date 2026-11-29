@@ -2,8 +2,8 @@
 /* Host test of the shared radio's bring-up (firmware/src/ble/rf_share.h): BLE MIDI and Bluetooth audio on the one radio,
  * in either order. The radio's start-up and the LE baseband's init are counting stand-ins (the hardware's are
  * hal/fm1_ble.h's); the two sequences are the callers' as they are written:
- *   BLE      ble/ble_hw_wl82.c ble_hw_wl82_start: rfs_rf_up, then rfs_le_ble with the driver's window
- *   BR/EDR   bt/bt_inq.c bti_radio_up (rfs_is_up, else rfs_rf_up) then, with o_ble (the default), bti_le_up: rfs_le_br
+ *   BLE      vendor/bt/ble/ble_hw_wl82.c ble_hw_wl82_start: rfs_rf_up, then rfs_le_ble with the driver's window
+ *   BR/EDR   vendor/bt/br/bt_inq.c bti_radio_up (rfs_is_up, else rfs_rf_up) then, with o_ble (the default), bti_le_up: rfs_le_br
  *            with its 64-byte stand-in window
  * Checks: each alone as before (one start-up, one LE init with its own window); BLE then BR/EDR: no second start-up, no
  * LE init over BLE's (its window and interrupt enables kept); BR/EDR then BLE: one start-up, BLE's window replaces the
@@ -26,8 +26,8 @@ static void fm1_ble_bb_init(uint32_t base, uint32_t size)
     hw.bb++;
     hw.base = base, hw.size = size;
 }
-#include "../../bt/ble/rf_share.h"
-#include "../../bt/ble/rf_share.h"              /* (twice, as the unity build may: the guard) */
+#include "../../vendor/bt/ble/rf_share.h"
+#include "../../vendor/bt/ble/rf_share.h"              /* (twice, as the unity build may: the guard) */
 
 #define BLE_BASE 0x40000u                               /* (the driver's window: any address, told apart) */
 #define BLE_SIZE 1024u

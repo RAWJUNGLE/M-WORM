@@ -23,8 +23,8 @@
 #include <time.h>
 #define BLE_LL_ENC 1
 #define BLE_SMP_LEGACY 1
-#include "../../bt/ble/ble_prim.c"
-#include "../../bt/ble/ble_aes.c"
+#include "../../vendor/bt/ble/ble_prim.c"
+#include "../../vendor/bt/ble/ble_aes.c"
 
 static int fails;
 static void check(const char *what, int ok)

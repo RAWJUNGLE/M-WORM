@@ -10,7 +10,7 @@ library is linked. For what it gives a firmware, its options and its limits, see
 ## The documents here
 
 They come from Optimist with the stack (`3274ce5`) and describe it as Optimist has it, so their paths are
-Optimist's: `firmware/src/ble/` is `bt/ble/` here, `firmware/src/bt/` is `bt/br/`, and `firmware/hal/` is
+Optimist's: `firmware/src/ble/` is `vendor/bt/ble/` here, `firmware/src/bt/` is `vendor/bt/br/`, and `firmware/hal/` is
 felucca-bsp's `chip/`. Optimist's UI pages, its MIDI router (`io/midi/`) and its builder items are not part of
 fm1-base; here the platform's glue and fm1.toml take their place (below).
 
@@ -37,7 +37,7 @@ The platform's glue is in `device/` (MPL-2.0, Charles Vestal), built into `radio
   devices (`plat_bta_*` in `include/plat.h`).
 
 The radio's drivers (`chip/fm1_ble.h`, `fm1_ble_rf.h`, `fm1_bredr.h`) and its start-up tables
-(`chip/ble_rf_tables_v15.h`) are in felucca-bsp. `tools/build.py` adds `bt/ble` and `bt/br` to the build and
+(`chip/ble_rf_tables_v15.h`) are in felucca-bsp. `tools/build.py` adds `vendor/bt/ble` and `vendor/bt/br` to the build and
 checks that nothing of JieLi's is linked. `tools/fm1_remote.py log` reads the radio's log, and `bt_log = true`
 puts the audio set-up's steps on it. The stack's host tests are `tests/bt/run.sh`, run by `tests/run_tests.sh`.
 `examples/ble_own` is the template built with every option.

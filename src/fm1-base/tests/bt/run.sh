@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only OR MPL-2.0
 # Copyright (C) 2026 Henri David (hdavid), Optimist (github.com/w0ts/optimist); fm1-base's runner: Charles Vestal
-# The Bluetooth stack's host tests (bt/: Optimist's own stack, docs/bt/BLE-STACK.md, BT-CLASSIC.md), built with ASan and
+# The Bluetooth stack's host tests (vendor/bt/: Optimist's own stack, docs/bt/BLE-STACK.md, BT-CLASSIC.md), built with ASan and
 # UBSan where the compiler has them. Run from tests/run_tests.sh, or alone:  sh tests/bt/run.sh
 set -u
 cd "$(dirname "$0")/../.."

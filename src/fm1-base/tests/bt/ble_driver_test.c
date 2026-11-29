@@ -29,8 +29,8 @@
 #include <stdio.h>
 #include <string.h>
 #define RING_PUBLISH() __asm__ volatile("" ::: "memory")
-#include "../../bt/ble/ble_stack.c"
-#include "../../bt/ble/ble_diag.c"
+#include "../../vendor/bt/ble/ble_stack.c"
+#include "../../vendor/bt/ble/ble_diag.c"
 /* the diagnostics' counters (ble_dg) exist unless the stack is built with -DBLE_DIAG=0, which this test also runs:
  * DG(expr) is the check on a counter, true without them; DGV(expr) is a counter to print, 0 without them */
 #if BLE_DIAG

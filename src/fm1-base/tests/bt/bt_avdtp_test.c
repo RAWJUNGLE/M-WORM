@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../bt/br/bt_avdtp.c"
+#include "../../vendor/bt/br/bt_avdtp.c"
 
 static int fails;
 static void check(const char *what, int ok)

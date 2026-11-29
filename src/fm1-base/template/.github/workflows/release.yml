@@ -4,7 +4,7 @@
 # after X0X's (charlesvestal/fm1-x0x#25, by Kerem Kilic) and Melodee's (keremimo/melodee 4f5fb6d).
 #
 # For a firmware laid out as fm1-base's template expects (the app in app/, fm1-base in base/ with felucca-bsp in
-# base/bsp/, ./build.sh running base/tools/build.py app, tests/run_tests.sh). Move this file to the repository's
+# base/vendor/bsp/, ./build.sh running base/tools/build.py app, tests/run_tests.sh). Move this file to the repository's
 # root, as .github/workflows/release.yml. The lines a firmware changes are marked "# <- yours":
 #   - the concurrency group and the release title: the firmware's name (TEMPLATE)
 #   - pkg=template, twice (build and test): fm1.toml's name in lower case, which names the build's files
@@ -65,7 +65,7 @@ jobs:
       build: |
         set -euo pipefail
         pkg=template                                       # <- yours
-        # the builder checks out without submodules: fm1-base (base/) and its felucca-bsp (base/bsp/), at the
+        # the builder checks out without submodules: fm1-base (base/) and its felucca-bsp (base/vendor/bsp/), at the
         # commits this one links
         git submodule update --init --recursive
         # the fonts' OpenType features (base/tools/gen_font.py): Pillow's raqm, which loads the system's FriBiDi

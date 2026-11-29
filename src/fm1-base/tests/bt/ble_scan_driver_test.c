@@ -21,8 +21,8 @@
 #ifndef BLE_CENTRAL
 #define BLE_CENTRAL 1
 #endif
-#include "../../bt/ble/ble_stack.c"
-#include "../../bt/ble/ble_diag.c"
+#include "../../vendor/bt/ble/ble_stack.c"
+#include "../../vendor/bt/ble/ble_diag.c"
 #if BLE_DIAG
 #define DG(x) (x)
 #else

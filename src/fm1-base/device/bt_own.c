@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal */
-/* Bluetooth MIDI on Optimist's own stack (fm1.toml ble_stack = "own": FM1B_BLE_OWN): bt/ble, Henri David's, from the
+/* Bluetooth MIDI on Optimist's own stack (fm1.toml ble_stack = "own": FM1B_BLE_OWN): vendor/bt/ble, Henri David's, from the
  * Bluetooth Core and BLE-MIDI specifications (docs/bt/BLE-STACK.md), and felucca-bsp's chip/fm1_ble.h for the radio.
  * No JieLi library, no shim, no tasks: the stack runs in the radio's two interrupts (IRQ 45 event, IRQ 29 RX, at
  * priority 2, below the audio and the tick) and talks to the main loop through single-producer rings.

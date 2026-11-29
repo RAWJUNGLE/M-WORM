@@ -2,7 +2,7 @@
  * Copyright (C) 2026 Charles Vestal (from fm1-ble and fm1-ctl)
  * Portions (the connection handling, advertising set-up and connection-parameter requests) come from the
  * JieLi AC79 SDK's apps/common/ble/le_trans_data.c, Copyright (c) 2011-2016 JIELI (Zhuhai Jieli Technology
- * Co., Ltd.), under the Apache License 2.0 (LICENSES/Apache-2.0.txt). Changed for fm1-ble: the SDK's
+ * Co., Ltd.), under the Apache License 2.0 (vendor/licenses/Apache-2.0.txt). Changed for fm1-ble: the SDK's
  * test profile replaced by the BLE MIDI service, its packet parsing and batching, and the advertising data.
  * The rest is MPL-2.0 (LICENSE). */
 /* BLE MIDI peripheral on JieLi's BLE stack: the MIDI service (03B80E5A-EDE8-4B33-A751-6CE34EC4C700) with

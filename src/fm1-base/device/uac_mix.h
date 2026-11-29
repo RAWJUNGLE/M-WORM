@@ -8,7 +8,7 @@
  *      rate tracking stays locked and turning it up again starts in step;
  *   3. with USB AUDIO full (plat_usb_audio_full; the render came at 4096), MASTER for the speaker after the tap, over
  *      both: the computer's audio was added at plat_usb_play_gain's level alone, MASTER here.
- * The includer has uac_tap and uac_play (bsp/chip/usb.c) when FELUCCA_UAC / FELUCCA_UAC_OUT are on. */
+ * The includer has uac_tap and uac_play (vendor/bsp/chip/usb.c) when FELUCCA_UAC / FELUCCA_UAC_OUT are on. */
 #ifndef FM1B_UAC_MIX_H
 #define FM1B_UAC_MIX_H
 #include <stdint.h>

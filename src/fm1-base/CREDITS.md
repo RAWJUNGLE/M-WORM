@@ -11,7 +11,7 @@
   (`device/boot_lzma.h`, `tools/boot_pack.py`), and the designs fm1-base's resource region (`device/res.c`,
   `tools/fm1_resources.py`, the installer's step) and pooled store (`device/storage.c` APP_STORE_POOL) follow, with
   permission.
-- **Henri David** (hdavid): the own Bluetooth stack in `bt/` and felucca-bsp's radio
+- **Henri David** (hdavid): the own Bluetooth stack in `vendor/bt/` and felucca-bsp's radio
   drivers, from [Optimist](https://github.com/w0ts/optimist): BLE MIDI, pairing, the central role, and Bluetooth
   audio (BR/EDR, Secure Simple Pairing, A2DP), written from the Bluetooth specifications and measurements of the
   FM-1's radio. Offered under GPL-3.0-only or MPL-2.0 ([w0ts/optimist#55](https://github.com/w0ts/optimist/issues/55)),

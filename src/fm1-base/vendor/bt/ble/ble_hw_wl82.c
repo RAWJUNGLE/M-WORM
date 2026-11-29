@@ -38,7 +38,7 @@
 #include "ble_vm.h"                     /* the stored trims rf_init takes (ble_vm.c) */
 #include "ble_diag.h"                   /* console blell: counters only, no behaviour */
 #include "fm1_ble.h"
-#include "rf_share.h"                   /* the radio started once, shared with Bluetooth audio (bt/bt_inq.c) */
+#include "rf_share.h"                   /* the radio started once, shared with Bluetooth audio (vendor/bt/br/bt_inq.c) */
 
 #ifndef BLE_HW_IRQ_PRIO
 #define BLE_HW_IRQ_PRIO 2u              /* below the audio (3) and TIMER5 (4): stock's (HW §10) */

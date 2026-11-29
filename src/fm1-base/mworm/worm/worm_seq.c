@@ -54,6 +54,16 @@ static uint32_t beatn, barn;                  /* barn — счётчик так�
 static int run_trk(int t){return W.run||(W.cur_run&&!W.mid&&t==W.pat);}   /* в STEP SEQUENCER без PLAY бежит только курсор выбранного канала */
 static uint32_t step_samples_t(int t){static const float m[3]={2.f,1.f,.5f};int s=W.tr[t].spd;if(s<0||s>2)s=1;bpm_sync();return (uint32_t)(q16*m[s]);}   /* spd 0 = вдвое медленнее, 2 = вдвое быстрее */
 uint32_t worm_step_len(void){bpm_sync();return (uint32_t)q16;}   /* шаг 1x: для BPM-мигания */
+/* Live Record: mTime наигранной ноты. Счёт идёт от начала текущего шага дорожки:
+ * mt = -MT_MAX + 100*off/шаг1x (-100 = граница шага, 0 = ровно шаг позже, как в fire_step).
+ * quant=0 — пишем реальный сдвиг ("криво" так и остаётся кривым); quant=1 — ближайшая граница шага. */
+int worm_rec_mt(int trk,int quant){if(trk<0||trk>=NTRK)return -MT_MAX;
+ uint32_t unit=worm_step_len(),ss=step_samples_t(trk);if(!unit||!ss)return -MT_MAX;
+ int32_t l=LEFT(TS[trk].due);if(l<0)l=0;if((uint32_t)l>ss)l=(int32_t)ss;
+ uint32_t off=ss-(uint32_t)l,m;
+ if(quant)m=(off*2>=ss)?100u*ss/unit:0u;   /* вторая граница шага: mTime = +длина шага дорожки */
+ else m=off*100u/unit;
+ if(m>200u)m=200u;return (int)m-MT_MAX;}
 /* фаза четверти 0..0xFFFFFFFF: свободный счётчик W.beat_ph (сбрасывается по PLAY), общий для всех каналов */
 uint32_t worm_bar_count(void){return barn;}   /* растёт на каждой границе такта */
 /* задержка микротайминга: mTime=0 = 24 тика (целый шаг 1x: чтобы можно было сдвинуть на шаг назад) — на столько же задержаны ноты, поэтому метроном/LED/счётчик сдвигаем так же */

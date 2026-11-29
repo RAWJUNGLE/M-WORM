@@ -37,7 +37,7 @@ A pick while a Mac is connected to us says "BUSY: A HOST IS CONNECTED".
 
 The page's lines are MODE, DEVICE (the device of the link as advertised; HOST for a computer or phone that connected to us;
 NONE), ACTIVITY (IN / OUT while messages pass) and STATE. SAVE on any line lets a link go; SAVE held forgets (`bt_forget`).
-BT AUDIO's page has the same pattern, with up to 4 remembered devices (2026-10-24, `bt/bta_mem.c`): the last one first, each
+BT AUDIO's page has the same pattern, with up to 4 remembered devices (2026-10-24, `vendor/bt/br/bta_mem.c`): the last one first, each
 with its link key; AUTO pages the last one, then the others in turn, and the one that answers becomes the last (`NO DEVICE
 ANSWERED` after 30 s). The settings record keeps the other three (`persist_t.bt_kept`).
 
@@ -65,7 +65,7 @@ devices, MODE above and STATE under them:
 - **The scan follows the page:** it starts when the page comes on screen with no link and no connect of its side under way, and
   stops with a link up, with SAVE (a connect starts), with MODE OFF and when the page is left (`bt_pg_sync`, every pass of the
   main loop). The cursor starts on the first row each time. A link gone brings the list and the scan back.
-- **One radio (`ble/rf_share.h`, BT-CLASSIC.md §9.1):** the page's scan never runs while the other side has a connect under way
+- **One radio (`vendor/bt/ble/rf_share.h`, BT-CLASSIC.md §9.1):** the page's scan never runs while the other side has a connect under way
   (AUTO's paging at boot, a pick), so an inquiry is never started over a BLE initiate and a BLE scan never over a BR/EDR page;
   the list is shown and the scan starts when that connect ends (a link, 30 s, SAVE). AUTO is not touched: it connects at boot
   and when chosen as before, and the page scans only while that is not going on. A link already up on the other side is not
@@ -154,7 +154,7 @@ link as peripheral. MIDI clock and transport go over the link as over USB (CLK O
 (`tests/ble_f2f_test.c`) and in the emulator; not on two FM-1s.
 
 ### 4.5 Two levels (the builder's `BLE_CENTRAL`, 2026-10-24)
-Off, 1 FULL or 3 MINIMAL. `ble/ble_cfg.h` derives `BLE_CEN_PAIR` (level 1) from it; `#if BLE_CENTRAL` means any level.
+Off, 1 FULL or 3 MINIMAL. `vendor/bt/ble/ble_cfg.h` derives `BLE_CEN_PAIR` (level 1) from it; `#if BLE_CENTRAL` means any level.
 `BLE_BOND` (the peripheral's pairing as responder) is independent at every level. Flash and RAM against `BLE_CENTRAL=0`
 (measured 2026-10-24):
 
@@ -170,7 +170,7 @@ record keeps its BLE fields (bonds, `ble_kept`) at every level: a level 1 bond r
 ## 5. Where it is in the code, and tests
 
 `io/midi/ble_devices.c` (rows, picks, status line, `ble_dev_*`), `ble_connect.c` (pick, retries, search, `ble_connect_status`),
-`ble/ble_store.c` (the store), `ble/ble_scan.c` (the AD parser: flags, 128-bit UUID lists, names; 8 entries, ageing 10 s, relative
+`vendor/bt/ble/ble_store.c` (the store), `vendor/bt/ble/ble_scan.c` (the AD parser: flags, 128-bit UUID lists, names; 8 entries, ageing 10 s, relative
 bars), `ui/optimist/op_project.c` (`dev_*`, `ble_*_cell`). Tests: `ble_store_test`, `ble_scan_test`, `ble_central_test`,
 `ble_f2f_test`, `tests/ui_optimist_ble.h` (inside `ui_optimist_test.c`: the lines, every state, MODE, FORGET, the passkey over a screen, the
 retries), `ble_emu_central_test.py`. `tests/run_tests.sh` builds `ble_central_test`, `ble_f2f_test` and the UI's BLE tests at level 3 too (§4.5).

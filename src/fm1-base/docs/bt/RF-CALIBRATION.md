@@ -3,7 +3,7 @@
 
 How JieLi's AC79 SDK calibrates the shared Wi-Fi / Bluetooth radio when it starts, and what each byte of the stored trim
 records 106, 107, 108 and 187 is. The aim is our own implementation that runs on every boot of an FM-1 whose SDK VM is gone, and
-feeds `fm1_ble_rf_init(x106, x107, x108, x187)` (`bsp/chip/fm1_ble.h`). This is a specification in our own words. It holds no
+feeds `fm1_ble_rf_init(x106, x107, x108, x187)` (`vendor/bsp/chip/fm1_ble.h`). This is a specification in our own words. It holds no
 vendor code. Register facts it builds on are in [BLE-HW-FACTS.md](BLE-HW-FACTS.md) ("HW §n").
 
 ## 0. Sources and confidence
@@ -294,7 +294,7 @@ applies the record: `txlo_cali/_q`, the six TX values (each a window-D write plu
 `anl_rxdc_i/_q`, the four RX values, `0x1195C` / `0x11960`, `0x11904` [11:8] = 8, `0x11920` [17:10] and `0x11910` [21:14] from
 `0x1195C` byte 2; it prints ` wifi quick_start_trim ok.` A missing or bad record prints `FAIL!!!` and runs the full trim.
 
-fm1-base's shim note (`ble/shim/misc.c`): a 187 kept from a Bluetooth start made Wi-Fi deaf to access points, and a fresh trim
+fm1-base's shim note (`vendor/ble/shim/misc.c`): a 187 kept from a Bluetooth start made Wi-Fi deaf to access points, and a fresh trim
 fixed it (2026-10-16). Something in the trim depends on state that differs between the two starts [L]; one more reason to
 measure at every boot rather than keep a record.
 

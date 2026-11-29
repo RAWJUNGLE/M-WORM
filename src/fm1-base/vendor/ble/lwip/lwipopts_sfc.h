@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0
  * Copyright (c) JIELI (Zhuhai Jieli Technology Co., Ltd.), the JieLi AC79 SDK, under the Apache License 2.0
- * (LICENSES/Apache-2.0.txt); the changes marked "FM-1" by Charles Vestal (fm1-radio), under the same licence. */
+ * (vendor/licenses/Apache-2.0.txt); the changes marked "FM-1" by Charles Vestal (fm1-radio), under the same licence. */
 /* The JieLi AC79 SDK's (Apache-2.0) include_lib/net/lwip_2_1_3/lwip/port/lwipopts_sfc.h, copied; changed only
  * where marked "FM-1". lwIP is built from the SDK's sources with it (tools/build.py), not the prebuilt _sfc.a. */
 // extern unsigned int sleep(unsigned int s);

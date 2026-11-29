@@ -242,13 +242,13 @@ static int ann_wire_send(const uint8_t *p, uint32_t n)   /* never waits: no room
 }
 #include "panel.c"
 #if FM1B_BLE || FM1B_WIFI
-#include "radio.c"                /* the shim's platform, a radio's start; Bluetooth MIDI (FM1B_BLE, ble/: the shim, the
+#include "radio.c"                /* the shim's platform, a radio's start; Bluetooth MIDI (FM1B_BLE, vendor/ble/: the shim, the
                                    * MIDI service) */
 #else
 #include "radio_none.c"           /* the build with no radio: nothing of JieLi's linked */
 #endif
 #if FM1B_WIFI
-#include "wifi.c"                 /* WiFi (ble/wifi/, the SDK's lwIP) */
+#include "wifi.c"                 /* WiFi (vendor/ble/wifi/, the SDK's lwIP) */
 #endif
 #if FM1B_MIRROR
 #include "mirror.c"               /* the screen and the panel mirrored over USB (web/mirror/, tools/fm1_mirror.py) */

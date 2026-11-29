@@ -16,7 +16,7 @@
 #define FM1B_UAC_DEEP 1
 
 /* USB-аудио переключаемое в рантайме (GLO -> OUTPUT): MASTER 24/48, TRK 1-3, TRK 4-6, FX (6 кан. 16/44.1 каждый).
- * Режимы требуют 48 кГц и ресэмплера (bsp/chip/uac_fir.h — на месте). */
+ * Режимы требуют 48 кГц и ресэмплера (vendor/bsp/chip/uac_fir.h — на месте). */
 #define FM1B_UAC_48K 1
 #define FM1B_UAC_MODES 1
 #define APP_USB_MODE 1                 /* main_fm1: при смене OUTPUT дёрнуть usb_audio_mode() и перечислиться */

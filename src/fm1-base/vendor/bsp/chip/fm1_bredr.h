@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only OR MPL-2.0 */
 /* FM-1 (AC791N / WL82) BR/EDR (Bluetooth Classic) baseband: the registers, the frame control block, the slot clock,
- * the alarm, the slot timers and the interrupt lines, for the EXPERIMENTAL inquiry probe (src/bt/bt_inq.c,
+ * the alarm, the slot timers and the interrupt lines, for the EXPERIMENTAL inquiry probe (vendor/bt/br/bt_inq.c,
  * FELUCCA_BT_AUDIO). Written only from the clean-room fact sheet docs/BT-CLASSIC.md: every access names
  * its section there as "BR §n". Nothing in this file ran on a real FM-1; the emulator models only the clock, the
  * alarm and the slot timers (fm1-emulator feat/ble-engine wireless.rs), not the engine.
@@ -194,7 +194,7 @@ static void fm1_br_init(uint8_t *table)
 }
 
 /* the interrupt entries (as fm1_isr.S), here so a build without the probe carries none of it. The C bodies are the
- * probe's (src/bt/bt_inq.c). */
+ * probe's (vendor/bt/br/bt_inq.c). */
 void bti_bt_irq(void);
 void bti_slot_irq(void);
 __asm__(".section .text.isr_bti_bt,\"ax\",@progbits\n"

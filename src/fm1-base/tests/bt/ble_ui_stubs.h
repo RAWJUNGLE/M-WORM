@@ -25,9 +25,9 @@ static void ble_sig_audio(int on) { ble_sig_audio_on = on != 0; }
 #ifndef BLE_CENTRAL
 #define BLE_CENTRAL 1
 #endif
-#include "../../bt/ble/ble_store.c"
+#include "../../vendor/bt/ble/ble_store.c"
 #if BLE_CENTRAL
-#include "../../bt/ble/ble_scan.c"
+#include "../../vendor/bt/ble/ble_scan.c"
 #endif
 static struct { uint8_t want, scanning; uint8_t q[8][39], qlen[8]; uint16_t qrssi[8]; uint32_t w, r, holds; } blefk;
 static void fm1_ble_irqs_hold(int hold) { blefk.holds += hold != 0; }
@@ -46,9 +46,9 @@ static uint8_t ble_ll_scan_take(uint8_t *pdu, uint16_t *rssi)
     return n;
 }
 #if BLE_CENTRAL
-/* a stand-in for the stack's central role (ble/ble_central.c): the test moves its state */
-#include "../../bt/ble/ble.h"
-#include "../../bt/ble/ble_diag.h"
+/* a stand-in for the stack's central role (vendor/bt/ble/ble_central.c): the test moves its state */
+#include "../../vendor/bt/ble/ble.h"
+#include "../../vendor/bt/ble/ble_diag.h"
 static struct {
     int connects, cancels;
     struct ble_peer p;

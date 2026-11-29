@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal (from fm1-radio) */
 /* WiFi (FM1B_WIFI): a station on JieLi's WiFi libraries (wl_wifi_sta_sfc, wpasupplicant, hsm: Apache-2.0, binary
- * only) and the SDK's lwIP, on the shim (radio.c, ble/shim, ble/wifi). On, off, a scan list, joining, and the
+ * only) and the SDK's lwIP, on the shim (radio.c, vendor/ble/shim, vendor/ble/wifi). On, off, a scan list, joining, and the
  * networks joined kept in the app's store object OBJ_WIFI (six, the most recent first), joined again at the next
  * plat_wifi_on. The app's network code runs in a task of its own (plat_net_task) and talks lwIP's sockets.
  * Part of the unity build (unity.c). */

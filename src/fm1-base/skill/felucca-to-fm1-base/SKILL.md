@@ -14,7 +14,7 @@ the parts every FM-1 firmware needs:
 - **fm1-base** (github.com/charlesvestal/fm1-base): everything above the hardware (screen and drawing, panel and
   keys, audio, MIDI over USB and TRS, storage, safe mode, the screen reader, Bluetooth, WiFi, USB audio, screen
   mirroring, backup and restore), a host simulator and a browser emulator, the build, and a template app. It includes
-  felucca-bsp as `bsp/`.
+  felucca-bsp as `vendor/bsp/`.
 
 The move puts the firmware on them: fm1-base as a git submodule, the firmware's own code as an app on it, its copy
 of Felucca's platform gone. The firmware then gets the platform's fixes and parts with every other firmware, instead

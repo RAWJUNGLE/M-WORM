@@ -10,7 +10,7 @@ fm1-base, for a firmware whose author relicenses it to MPL-2.0 (fm1-base's skill
 PROJECT  a directory (its git-tracked files, or every file if it is not a repository)
 FELUCCA  a checkout of https://github.com/hugelton/Felucca
 --allow  an MPL-2.0 tree whose lines may be in PROJECT though they are also Felucca's: felucca-bsp and fm1-base
-         (repeat it; default: this fm1-base and its bsp/)
+         (repeat it; default: this fm1-base and its vendor/bsp/)
 
 A firmware moved to MPL-2.0 takes nothing from Felucca except what felucca-bsp and fm1-base already carry under
 MPL-2.0 (Leo approved his code there, felucca-bsp#4; keremimo his part of usb.c, felucca-bsp#3): everything else
@@ -141,10 +141,10 @@ def main():
     print(f"Felucca at {run(['git', 'rev-parse', '--short', a.rev], cwd=a.felucca).strip()}; "
           f"pull requests: {', '.join('#%d' % n for n in prs) or 'none'}")
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    allow_dirs = a.allow or [here]                # fm1-base, and with it its bsp/ (felucca-bsp)
+    allow_dirs = a.allow or [here]                # fm1-base, and with it its vendor/bsp/ (felucca-bsp)
     allowed = set()
     for d in allow_dirs:
-        for sub in (d, os.path.join(d, "bsp")):
+        for sub in (d, os.path.join(d, "vendor", "bsp")):
             if os.path.isdir(sub):
                 for f in project_files(sub, None):
                     for ln in open(os.path.join(sub, f), errors="replace"):

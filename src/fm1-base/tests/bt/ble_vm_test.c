@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../bt/ble/ble_vm.c"
+#include "../../vendor/bt/ble/ble_vm.c"
 #include "../firmware/src/system/bootguard.h"   /* the boot guard ble_boot_radio reads (main.c fm1_cstart) */
 
 static int fails;

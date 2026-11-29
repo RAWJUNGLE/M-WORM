@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../bt/ble/ble_midi.c"
+#include "../../vendor/bt/ble/ble_midi.c"
 
 static int fails;
 static void check(const char *what, int ok)

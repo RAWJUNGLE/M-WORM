@@ -35,6 +35,7 @@ int      worm_len_store(int idx);                        /* индекс -> зн
 int      worm_len_load(int sv);                          /* значение из банка -> индекс (старые 0..4 -> 1/2/4/8/16 шагов) */
 int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 мс при темпе bpm (шаг 1x = 1/16) */
 /* X(id,name,min,max,def,fmt,list) */
+/* RS0 — зарезервированный слот, теперь QUANT (квантизация Live Record): формат банков не меняется. */
 #define PLIST(X) \
  X(NR,"ROOT",24,96,60,F_NOTE,0) X(NV,"VEL",0,127,100,F_NUM,0) X(NL,"LEN",0,NLEN-1,LEN_DEF,F_LIST,L_LEN) X(NPR,"PROB",0,127,127,F_PCT,0) \
  X(NCD,"COND",0,15,0,F_LIST,L_COND) X(NFT,"FLT.T",0,1,1,F_LIST,L_ON) X(NLT,"LFO.T",0,1,1,F_LIST,L_ON) X(NPT,"PORT.T",0,127,45,F_NUM,0) X(NPO,"PORTA",0,1,0,F_LIST,L_ON) \
@@ -67,7 +68,7 @@ int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 м
  X(EUH,"E.HITS",0,16,0,F_NUM,0) X(EUO,"E.OFS",0,15,0,F_NUM,0) X(EUL,"E.LIMIT",1,16,16,F_NUM,0) X(EUM,"E.MUTE",0,1,0,F_LIST,L_ON) \
  X(GSC,"SCALE",0,7,0,F_LIST,L_SCALE) X(GRT,"ROOT",0,11,0,F_LIST,L_NOTE) X(GCH,"CHORD",0,4,0,F_LIST,L_CHORD) X(GTR,"TRANSP",-12,12,0,F_SGN,0) \
  X(GCK,"CLICK",0,1,0,F_LIST,L_ON) X(GMV,"VOL",0,127,60,F_NUM,0) X(GPR,"PRE",0,1,0,F_LIST,L_PRE) X(GSD,"SOUND",0,0,0,F_LIST,L_SND) \
- X(RS0,"-",0,0,0,F_NUM,0) X(RS1,"-",0,8,1,F_NUM,0) X(RS2,"-",0,1,0,F_NUM,0) X(RS3,"-",0,127,30,F_NUM,0) \
+ X(RS0,"QUANT",0,1,0,F_LIST,L_ON) X(RS1,"-",0,8,1,F_NUM,0) X(RS2,"-",0,1,0,F_NUM,0) X(RS3,"-",0,127,30,F_NUM,0) \
  X(GDR,"DIR",0,3,0,F_LIST,L_DIR) X(GLN,"LENGTH",1,128,16,F_NUM,0) X(GSX,"SPEED",0,2,1,F_LIST,L_SPD) X(GSW,"SWING",50,75,50,F_NUM,0) \
  X(GPG,"PAGES",1,8,1,F_NUM,0) X(GVP,"VIEW",1,8,1,F_NUM,0) X(GST,"STEP",1,128,1,F_NUM,0) X(GMT,"mTIME",-MT_MAX,MT_MAX,0,F_SGN,0) X(C0L,"LEVEL",0,127,100,F_NUM,0) X(C1L,"LEVEL",0,127,100,F_NUM,0) X(C2L,"LEVEL",0,127,100,F_NUM,0) X(C3L,"LEVEL",0,127,100,F_NUM,0) X(C4L,"LEVEL",0,127,100,F_NUM,0) X(C5L,"LEVEL",0,127,100,F_NUM,0) X(C6L,"LEVEL",0,127,100,F_NUM,0) X(C7L,"LEVEL",0,127,100,F_NUM,0) \
  X(ARM,"ARPMOD",0,4,0,F_LIST,L_ARP) X(ARS,"ARPSPD",0,4,1,F_LIST,L_XT) X(ARO,"ARPOCT",1,4,1,F_NUM,0) X(ARG,"ARPGAT",1,127,100,F_NUM,0) X(AQZ,"QUANT",0,1,1,F_LIST,L_ON)
@@ -242,6 +243,7 @@ void worm_trk_sync(void);        /* после правки GLN/GDR/GSX/GSW/GPG/
 void worm_cursor_run(int on);   /* бегунок (без звука): 1 = бегает */
 void worm_render(int16_t *out, int frames);     /* synth + sequencer clocked by samples */
 uint32_t worm_step_len(void);                    /* samples per step (for the BPM LED flash) */
+int  worm_rec_mt(int trk, int quant);             /* mTime для Live Record: quant=0 — реальный сдвиг наигранной ноты, quant=1 — ближайшая граница шага */
 void worm_synth_offset(int f);                   /* внутреннее: смещение чанка (кадры) для OUT24/TAP */
 void worm_tap_mode(int m);                       /* USB-тап (usb_out): 0 = нет, 1 = дорожки 1-3, 2 = дорожки 4-6, 3 = FX-возвраты; каналы стерео-парами, int16, кадр = 8 слотов (6 заняты) */
 void worm_synth_i16(int on);                    /* 0 = master_out не считает int16/дизер (прошивка берёт только OUT24); по умолчанию 1 */
@@ -291,6 +293,7 @@ void worm_midi_live(int on, int note, int vel);         /* живая нота -
 void worm_midi_arp_note(int trk, int note, int vel, int gate);   /* нота звукового арпеджио -> MIDI-дорожка trk (ARP>MIDI) */
 void worm_midi_cursor(int on);                          /* бегунок выбранной MIDI-дорожки (STEP SEQUENCER без PLAY) */
 int  worm_midi_pos(int k);                              /* текущий шаг MIDI-дорожки k */
+int  worm_rec_mt_midi(int k, int quant);                /* то же, что worm_rec_mt, но для MIDI-дорожки */
 void worm_midi_release(int trk, int note);              /* отпустить живую ноту note на MIDI-дорожке trk */
 void worm_midi_reload(void);                            /* после загрузки паттерна: позиции MIDI-дорожек в границах длины */
 void worm_midi_reset_track(int k);                      /* позиция MIDI-дорожки k в начало */

@@ -24,19 +24,19 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../bt/ble/ble_prim.c"
-#include "../../bt/ble/ble_aes.c"
-#include "../../bt/ble/ble_ll.c"
-#include "../../bt/ble/ble_smp.c"
-#include "../../bt/ble/ble_host.c"
-#include "../../bt/ble/ble_att.c"
-#include "../../bt/ble/ble_midi.c"
-#include "../../bt/ble/ble_diag.c"
-#include "../../bt/ble/ble_store.c"   /* (the stack's plain parts: built here too) */
+#include "../../vendor/bt/ble/ble_prim.c"
+#include "../../vendor/bt/ble/ble_aes.c"
+#include "../../vendor/bt/ble/ble_ll.c"
+#include "../../vendor/bt/ble/ble_smp.c"
+#include "../../vendor/bt/ble/ble_host.c"
+#include "../../vendor/bt/ble/ble_att.c"
+#include "../../vendor/bt/ble/ble_midi.c"
+#include "../../vendor/bt/ble/ble_diag.c"
+#include "../../vendor/bt/ble/ble_store.c"   /* (the stack's plain parts: built here too) */
 #if BLE_CENTRAL
-#include "../../bt/ble/ble_scan.c"
-#include "../../bt/ble/ble_gattc.c"
-#include "../../bt/ble/ble_central.c"
+#include "../../vendor/bt/ble/ble_scan.c"
+#include "../../vendor/bt/ble/ble_gattc.c"
+#include "../../vendor/bt/ble/ble_central.c"
 #endif
 
 static int fails;

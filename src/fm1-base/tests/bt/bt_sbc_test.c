@@ -7,7 +7,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <math.h>
-#include "../../bt/br/bt_sbc.c"
+#include "../../vendor/bt/br/bt_sbc.c"
 #include "ref/sbc_dec/oi_codec_sbc.h"
 
 static int fails;
