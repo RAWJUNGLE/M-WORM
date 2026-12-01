@@ -366,7 +366,7 @@ int worm_store_preset_save(int i,const char *name,const uint8_t *vals){
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
 
-int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;   /* цветовая схема GLO > COLOR */
+int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?1:0);   /* PAGE DUP: 0 = включён (ON), 1 = выключен (OFF); старые проекты (0xFF) = OFF */   /* цветовая схема GLO > COLOR */
  uint8_t *buf=sbuf;if(worm_flash_read(PROJ_ADDR,buf,SECT))memset(buf,0xFF,SECT);
  if(!memcmp(buf,&pr,sizeof pr))return 0;   /* проект не изменился: сектор не стираем (SAVE раньше стирал его каждый раз) */
  memcpy(buf,&pr,sizeof pr);
@@ -377,6 +377,7 @@ int worm_store_proj_load(void){proj_t pr;if(worm_flash_read(PROJ_ADDR,&pr,sizeof
  if(pr.bpm>=40.f&&pr.bpm<=300.f)W.bpm=pr.bpm;if(pr.bank>=0&&pr.bank<NBANK)W.bank=pr.bank;if(pr.slot>=0&&pr.slot<NPAT)W.slot=pr.slot;
   W.usb_mode=1;   /* при старте всегда AUDIO+MIDI: диск — только явный выбор в меню USB */
   W.theme=(pr.rsv[0]>=0&&pr.rsv[0]<=3)?pr.rsv[0]:0;   /* старые проекты: 0xFF/мусор -> ORIGINAL */
+  W.pg_nodup=(pr.rsv[1]==0)?0:1;   /* только явный 0 = ON; 1 и старые 0xFF = OFF */
   return 0;}
 
 /* ---- LIVE: настройки и набор макросов банка в хвосте сектора проекта (после пресетов); остальные байты сектора не трогаем ---- */

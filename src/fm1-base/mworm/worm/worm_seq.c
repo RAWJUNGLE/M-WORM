@@ -255,6 +255,24 @@ static void adv(int t){int len=W.tr[t].len,d=W.tr[t].dir;if(len<1)len=1;int *pos
  if(d==0){if(++*pos>=len){*pos=0;TS[t].loop++;}}else if(d==1){if(--*pos<0){*pos=len-1;TS[t].loop++;}}
  else if(d==2){*pos+=TS[t].pd;if(*pos>=len){TS[t].pd=-1;*pos=len>1?len-2:0;TS[t].loop++;}else if(*pos<0){TS[t].pd=1;*pos=len>1?1:0;}}else *pos=rnd()%len;}
 static void trk_reset(int t){TS[t].loop=0;TS[t].et=0;TS[t].pd=1;TS[t].pos=W.tr[t].dir==1?W.tr[t].len-1:0;TS[t].due=NOW+1u;TLIVE[t]=1;W.trk_step[t]=TS[t].pos;}
+/* ---- PAGE DUP: добавление страниц дублирует секвенцию (GLO > SEQ > PAGE DUP) ----
+ * Исходник — блок из 1 или 2 страниц: если страницы 1..oldpg целиком повторяют блок (1 стр. или 2 стр.) — новые страницы
+ * заполняются его копией по кругу (1 -> A A A.., 2 -> AB AB AB..), то есть 2 стр. можно размножить до 8. Если у секвенции
+ * 3+ разных страниц (повтора нет), дублировать нечего: новые страницы остаются пустыми. Копируются шаги целиком
+ * (нота, VEL/LEN/PROB/COND, mTime, RETRIG, аккорд, p-lock'и) и точки automation (только звуковые дорожки).
+ * Вызывается из UI ДО смены длины: аудио-поток этих шагов ещё не читает. */
+void worm_pages_dup(int oldpg,int newpg){
+ if(W.pg_nodup||oldpg<1||newpg<=oldpg||newpg>NSTEP/16)return;
+ pattern_t *pt=worm_sel_pat();if(!pt)return;
+ int b=0,i,k;
+ for(int c=1;c<=2&&!b;c++){if(c>oldpg)break;int ok=1;
+  for(i=c;i<oldpg&&ok;i++)if(memcmp(&pt->s[i*16],&pt->s[(i-c)*16],16*sizeof(step_t)))ok=0;
+  if(ok)b=c;}
+ if(!b)return;
+ for(i=oldpg;i<newpg;i++)memcpy(&pt->s[i*16],&pt->s[(i%b)*16],16*sizeof(step_t));
+ if(!W.mid){int t=W.pat;if(t>=0&&t<NTRK){int n=W.tr[t].naut;
+  for(k=0;k<n;k++){auto_pt_t a=W.tr[t].aut[k];if(a.step>=b*16)continue;   /* точки только из исходного блока */
+   for(i=oldpg;i<newpg;i++){int st=a.step+(i-(i%b))*16;if(st<NSTEP&&worm_aut_rec(t,a.id,st,a.v))break;}}}}}
 /* режимы секвенсора раздельно по каналам: W.p[P_GLN..] — рабочая копия редактируемого канала.
  * Также копирует per-track звуковые параметры (W.p <-> W.tr[t].p) — см. worm_param_is_track. */
 static void trk_patch_from(int t){for(int i=0;i<NP;i++)if(worm_param_is_track(i))W.p[i]=W.tr[t].p[i];}
@@ -279,7 +297,7 @@ static void stop_now(void){W.run=0;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();
 void worm_play(void){tr_req=1;}   /* выполнится в начале следующего блока рендера (аудио-поток) */
 void worm_stop(void){tr_req=2;}
 void worm_cursor_run(int on){W.cur_run=on;if(on){if(W.mid){worm_midi_cursor(1);}else{trk_reset(W.pat);W.cur=TS[W.pat].pos;}}else if(!W.run)W.cur=-1;}
-void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;   /* спикер/наушники по умолчанию ALWAYS ON; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
+void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;W.pg_nodup=1;   /* спикер/наушники по умолчанию ALWAYS ON; PAGE DUP по умолчанию OFF; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
  worm_patch_default(W.p);W.bpm=132.f;bpm_c=0.f;q16=0.f;bpm_sync();
  for(int t=0;t<NTRK;t++){worm_patch_default(W.tr[t].p);
   W.tr[t].len=W.p[P_GLN];W.tr[t].dir=W.p[P_GDR];W.tr[t].spd=W.p[P_GSX];W.tr[t].swg=W.p[P_GSW];W.tr[t].pg=W.p[P_GPG];W.tr[t].vp=W.p[P_GVP];TS[t].pd=1;}

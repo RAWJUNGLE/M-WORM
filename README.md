@@ -1,6 +1,9 @@
 # M-WORM
 
 **Elektron-style groovebox on MVAVE FM-1**
+
+[Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html)
+
 ---
 
 | Feature | Capabilities |

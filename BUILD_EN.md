@@ -46,7 +46,7 @@ Output:
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Build figures: image `483356 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Building this repository produces the bit-identical package: SHA256 `be701ef3c018c31e604eee0b9fa124e9c7dea758a1d2eecf3c12c26d2f4c887c`.
+Build figures: image `484396 B`, RAM `.data+.bss` `92280 / 98304`, pool `334984 / 344064`. Building this repository produces the bit-identical package: SHA256 `5078ac528b9d625106b295c8c07a601cbf331c99715f3a73aed452c23708a118`.
 
 ## 5. Flashing
 

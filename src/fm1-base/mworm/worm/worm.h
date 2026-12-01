@@ -212,7 +212,7 @@ typedef struct { step_t s[NSTEP]; } pattern_t;
 #define NAUT 64   /* бюджет точек automation на трек */
 typedef struct { uint8_t step; uint8_t id; int16_t v; } auto_pt_t;
 typedef struct {
-    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme;   /* theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
+    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup;   /* pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
    /* RAM: живой снимок текущего паттерна; остальные паттерны банка — в образе банка (worm_store.c) */
     int run, cur, loop, pos, pd; uint32_t samp_to_step; uint32_t tick;
     /* Каждый канал (дорожка) — ПОЛНЫЙ звуковой тракт per-track:
@@ -239,6 +239,7 @@ void worm_play(void); void worm_stop(void);
 void worm_trk_fix(void);   /* старые банки: удалённые алгоритмы -> VA */
 void worm_select_track(int t);   /* выбрать канал: режимы секвенсора (длина/направление/скорость/свинг/страницы) загружаются из канала */
 void worm_trk_reload(void);      /* после загрузки паттерна: W.tr[W.pat] -> рабочая копия W.p (режимы секвенсора и звук), позиции дорожек в границах длины */
+void worm_pages_dup(int oldpg,int newpg);   /* PAGES вверх: новые страницы = копия секвенции (если GLO > SEQ: PAGE DUP включён) */
 void worm_trk_sync(void);        /* после правки GLN/GDR/GSX/GSW/GPG/GVP: сохранить в W.tr[W.pat] */
 void worm_cursor_run(int on);   /* бегунок (без звука): 1 = бегает */
 void worm_render(int16_t *out, int frames);     /* synth + sequencer clocked by samples */
