@@ -279,7 +279,7 @@ static void stop_now(void){W.run=0;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();
 void worm_play(void){tr_req=1;}   /* выполнится в начале следующего блока рендера (аудио-поток) */
 void worm_stop(void){tr_req=2;}
 void worm_cursor_run(int on){W.cur_run=on;if(on){if(W.mid){worm_midi_cursor(1);}else{trk_reset(W.pat);W.cur=TS[W.pat].pos;}}else if(!W.run)W.cur=-1;}
-void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.theme=0;   /* цветовая схема по умолчанию — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
+void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;   /* спикер/наушники по умолчанию ALWAYS ON; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
  worm_patch_default(W.p);W.bpm=132.f;bpm_c=0.f;q16=0.f;bpm_sync();
  for(int t=0;t<NTRK;t++){worm_patch_default(W.tr[t].p);
   W.tr[t].len=W.p[P_GLN];W.tr[t].dir=W.p[P_GDR];W.tr[t].spd=W.p[P_GSX];W.tr[t].swg=W.p[P_GSW];W.tr[t].pg=W.p[P_GPG];W.tr[t].vp=W.p[P_GVP];TS[t].pd=1;}

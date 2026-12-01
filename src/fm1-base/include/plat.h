@@ -225,7 +225,7 @@ void plat_host_patience(uint32_t try_ms, uint32_t total_ms);   /* each try's wai
 void plat_usb_audio_full(int on);
 /* 1: while a computer is connected over USB (device mode, configured, not suspended), the FM-1's own output (speaker AND
  * headphones: one I2S) stays silent for the app's sound; the USB recording and the computer's own audio are unaffected.
- * Off by default */
+ * The app drives it from GLO > SPEAKER; its default setting is ALWAYS ON */
 void plat_local_mute(int on);
 /* the computer's audio (FM1B_UAC_OUT, usb_audio_out: the computer plays through the FM-1): the level it is mixed in
  * at, 0 muted .. 4096 as sent (the default; above is 4096), times MASTER. Muted, the FM-1 still takes the stream, so

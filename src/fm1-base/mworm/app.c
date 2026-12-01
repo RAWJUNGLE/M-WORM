@@ -578,7 +578,7 @@ void app_frame(void)
         uint32_t lk = plat_midi_out_link();
         if (lk != midi_link_prev) { midi_link_prev = lk; MIDI_RESEND(); }
     }
-    plat_local_mute(!W.usb_local);   /* по умолчанию: при подключении к компьютеру динамик/наушники FM-1 молчат */
+    plat_local_mute(!W.usb_local);   /* по умолчанию ALWAYS ON: динамик/наушники играют и при USB-подключении */
     {   /* USB: компьютер (устройство) или хост для внешнего синта (напр. Roland S-1). Порт — либо то, либо другое */
         static int req = 0;
         if (W.usb_host != req) { req = W.usb_host; plat_usb_host(req); worm_midi_panic(); }
