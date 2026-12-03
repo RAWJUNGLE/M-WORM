@@ -38,6 +38,7 @@ typedef struct { uint8_t on, trk, note, vel; } mlq_t;                           
 static WORM_POOL mon_t MON[NMON];
 static WORM_POOL mpd_t MPD[NMPD];
 static WORM_POOL mts_t MS[NMTRK];
+static volatile uint8_t mlen_chg[NMTRK];   /* длина MIDI-дорожки изменилась в UI: позиция выравнивается по общей сетке (как у звуковых) */
 static WORM_POOL marp_t AR[NMTRK];
 static WORM_POOL mlane_t LN[NMTRK][NMLANE];
 static WORM_POOL mcache_t MC[NMTRK];
@@ -64,6 +65,7 @@ void worm_mtrk_store(int k)
 {
     if (k < 0 || k >= NMTRK) return;
     for (int q = 0; q < NMP; q++) W.mt[k].p[q] = W.p[id_of(q)];
+    if (W.mt[k].len != W.p[P_GLN]) mlen_chg[k] = 1;
     W.mt[k].len = W.p[P_GLN]; W.mt[k].dir = W.p[P_GDR]; W.mt[k].spd = W.p[P_GSX];
     W.mt[k].swg = W.p[P_GSW]; W.mt[k].pg = W.p[P_GPG]; W.mt[k].vp = W.p[P_GVP];
 }
@@ -385,6 +387,11 @@ void worm_midi_poll(void)
 {
     while (lq_t != lq_h) { mlq_t q = LQ[lq_t]; lq_t = (uint8_t)((lq_t + 1) & 15); live_apply(&q); }
     params_tick();
+    for (int m = 0; m < NMTRK; m++) if (mlen_chg[m]) {                                                                        /* смена длины на ходу: шаг = et mod len */
+        mlen_chg[m] = 0; int len = W.mt[m].len, d = W.mt[m].dir; if (len < 1) len = 1;
+        if (d == 0) MS[m].pos = (int)(MS[m].et % (uint32_t)len); else if (d == 1) MS[m].pos = len - 1 - (int)(MS[m].et % (uint32_t)len);
+        else if (MS[m].pos >= len) MS[m].pos = 0;
+    }
     for (int m = 0; m < NMTRK; m++) { int r = mrun(m); if (r && !MS[m].live) MS[m].due = mnow + 1u; MS[m].live = (uint8_t)r; }   /* фронт запуска без mreset: часы с начала блока */
     lanes_on = (uint8_t)any_lane();
 }

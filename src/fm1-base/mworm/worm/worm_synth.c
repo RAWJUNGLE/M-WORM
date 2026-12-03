@@ -15,6 +15,7 @@
 #include <string.h>
 #include "worm.h"
 #include "worm_wt.h"
+#include "worm_drum.h"
 
 #define BL 64                         /* control block, samples (1.45 ms) */
 #define TBR 0.9976463f                /* .86 ^ (1/BL): per-sample decay of the TRANSIENT boost */
@@ -43,6 +44,7 @@ typedef struct {
  float pwp[2];                       /* POS (PW) прошлого блока: рампа до нового значения */
  float pk[4], pf[3];                  /* pitch cache: octave offsets / detune, resulting factors */
  int16_t e[NP];                       /* snapshot of the step's effective patch (p-locks) */
+ dr_t d;                              /* FM-DRUM / MD: drum hit state (worm_drum.c) */
  uint8_t lk[(NP + 7) / 8];            /* bit = parameter locked by the step: read from e[], the rest live from the track */
 } voice_t;
 
@@ -204,7 +206,7 @@ int worm_synth_note_on_v(const int16_t *eff, int note, int vel, int gate, int tr
  if (legato) { v->rel = 0; for (int k = 0; k < NENV; k++) v->st[k] = 0; memset(v->lk, 0, sizeof v->lk);
   /* нота на ещё звучащей дорожке: огибающие перезапускаются С НУЛЯ (короткий спад за один блок ~1.5 мс без щелчка, затем атака) —
    * каждый шаг получает полноценный удар. Раньше атака шла от текущего уровня sustain: ноты склеивались, звук был «плоским». PORTA on = настоящее легато. */
-  if (rt_hint || !eff[P_NPO]) v->rs = 1; }
+  if (rt_hint || !eff[P_NPO] || eff[P_OA] == ALGO_FD || eff[P_OA] == ALGO_MD) v->rs = 1; }
  else memset(v, 0, sizeof *v);
  v->rng = 0x9E3779B9u * (uint32_t)(trk + 1 + age_ctr * 7); if (!v->rng) v->rng = 1;
  age_ctr++; v->act = 1; v->trk = trk; v->gate = gate; v->note = note; v->vel = vel * (1.f / 127.f); v->lv = lvnote; if (!legato) v->tb = 1.f;   /* legato: the boost is re-armed in voice_run after the restart fade — a gain jump on a sounding note was a click */
@@ -220,8 +222,9 @@ int worm_synth_note_on_v(const int16_t *eff, int note, int vel, int gate, int tr
  return trk;
 }
 int worm_synth_note_on(const int16_t *eff, int note, int vel, int gate) { return worm_synth_note_on_v(eff, note, vel, gate, 0, 1, -1); }
-void worm_synth_note_off(int i) { if (i >= 0 && i < NVOICE && V[i].act && !V[i].rel) rel_voice(&V[i]); }
-void worm_synth_note_off_lv(int note) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv == note) rel_voice(&V[i]); }
+static int is_drum(const voice_t *v) { return v->e[P_OA] == ALGO_FD || v->e[P_OA] == ALGO_MD; }   /* ударные — one-shot: отпускание ноты их не обрывает */
+void worm_synth_note_off(int i) { if (i >= 0 && i < NVOICE && V[i].act && !V[i].rel && !is_drum(&V[i])) rel_voice(&V[i]); }
+void worm_synth_note_off_lv(int note) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv == note && !is_drum(&V[i])) rel_voice(&V[i]); }
 void worm_synth_off_trk(int t) { for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) worm_synth_note_off(i); }
 int worm_synth_active(int v) { return v >= 0 && v < NVOICE ? V[v].act : 0; }
 int worm_synth_active_trk(int t) { int n = 0; for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) n++; return n; }
@@ -387,25 +390,29 @@ static void voice_run(voice_t *v, int bl, int dst) {
  /* dst 0 = общие шины CPU0; иначе частичная сумма голоса dst-1 в PB[]. */
  float *L = dst ? PB[dst - 1][0] : BL_L, *R = dst ? PB[dst - 1][1] : BR_;
  float *S[3] = { dst ? PB[dst - 1][2] : BD, dst ? PB[dst - 1][3] : BV, dst ? PB[dst - 1][4] : BC };
- if (v->gate >= 0 && !v->rel) { v->gate -= bl; if (v->gate <= 0) rel_voice(v); }
+ const int drum0 = v->e[P_OA] == ALGO_FD || v->e[P_OA] == ALGO_MD;   /* drums are one-shot: the gate (LEN) does not cut them */
+ int drum_end = 0;
+ if (!drum0 && v->gate >= 0 && !v->rel) { v->gate -= bl; if (v->gate <= 0) rel_voice(v); }
  float ev0[NENV], ev[NENV];
  for (int k = 0; k < NENV; k++) { ev0[k] = v->env[k];
-  if (v->rs && !((k == 1 || k == 2) && !v->e[P_NFT])) v->env[k] = 0.f;   /* перезапуск: этот блок — спад к нулю (ev0 -> 0), атака со следующего */
+  if (drum0 && k) v->env[k] = 0.f;   /* FM-DRUM / MD: только E0 (AMP); огибающие фильтров и OSC2 не считаются (у ударных их нет) */
+  else if (v->rs && !((k == 1 || k == 2) && !v->e[P_NFT])) v->env[k] = 0.f;   /* перезапуск: этот блок — спад к нулю (ev0 -> 0), атака со следующего */
   else env_step(v, k, tp, t, bl);
   ev[k] = v->env[k]; }
  const int rs_now = v->rs; v->rs = 0;
  const int first = !v->init; v->init = 1;
  if (first) for (int k = 0; k < NENV; k++) ev0[k] = ev[k];
- const int al = v->e[P_OA] == ALGO_FM ? ALGO_FM : v->e[P_OA] == ALGO_WT ? ALGO_WT : ALGO_VA;
+ const int al = v->e[P_OA] == ALGO_FM ? ALGO_FM : v->e[P_OA] == ALGO_WT ? ALGO_WT : drum0 ? v->e[P_OA] : ALGO_VA;
+ const int one = al == ALGO_FM || drum0;   /* one voice on the OSC1 path, OSC2 off, F2 after F1 */
  float lvl, lvl2;
- { const float xm = al == ALGO_FM ? 0.f : fclamp(mp(v, tp, t, P_OL2) * (1.f / 127.f), 0.f, 1.f);   /* у FM слоты OSC значат другое (worm_fm_slot) */
-   if (al == ALGO_FM) { lvl = 100.f / 127.f * .5f; lvl2 = 0.f; }   /* один 4-операторный голос -> тракт OSC1 */
+ { const float xm = one ? 0.f : fclamp(mp(v, tp, t, P_OL2) * (1.f / 127.f), 0.f, 1.f);   /* у FM слоты OSC значат другое (worm_fm_slot) */
+   if (one) { lvl = 100.f / 127.f * .5f; lvl2 = 0.f; }   /* один 4-операторный голос -> тракт OSC1 */
    else { lvl = mp(v, tp, t, P_OL) * (1.f / 127.f) * .5f; lvl2 = al == ALGO_WT ? 0.f : xm * .5f; } }
- const float sub = al == ALGO_FM ? 0.f : mp(v, tp, t, P_OS) * (1.f / 127.f) * .5f,
+ const float sub = one ? 0.f : mp(v, tp, t, P_OS) * (1.f / 127.f) * .5f,
              sub2 = al != ALGO_VA ? 0.f : mp(v, tp, t, P_OS2) * (1.f / 127.f) * .5f, subs = sub + sub2;
  /* the voice ends when the envelopes are down AND the filters have stopped ringing: a resonant filter keeps sounding after its input is
   * gone, and cutting it at once was an audible click (-40 dBFS with high RESO) */
- const float ring = fabsf(v->svf[0][0]) + fabsf(v->svf[0][1]) + fabsf(v->svf[1][0]) + fabsf(v->svf[1][1]);   /* sum of |states| (fmaxf is not in the project math.h) */
+ const float ring = drum0 ? 0.f : fabsf(v->svf[0][0]) + fabsf(v->svf[0][1]) + fabsf(v->svf[1][0]) + fabsf(v->svf[1][1]);   /* sum of |states| (fmaxf is not in the project math.h) */
  if (v->rel && ((lvl + sub <= 0.f) || ev[0] < .0005f) && ((lvl2 + sub2 <= 0.f) || ev[3] < .0005f) && ring < 2e-5f) { v->act = 0; return; }
  if (first) { v->lvp[0] = lvl; v->lvp[1] = lvl2; }
  const int on1 = lvl > 0.f || v->lvp[0] > 0.f, on2 = lvl2 > 0.f || v->lvp[1] > 0.f;
@@ -416,7 +423,7 @@ static void voice_run(voice_t *v, int bl, int dst) {
   int wi = (int)(mp(v, tp, t, k ? P_OW2 : P_OW) + .5f); wv[k] = wi < wmin ? wmin : wi > wmax ? wmax : wi;
   pw[k] = fclamp(mp(v, tp, t, k ? P_OP2 : P_OP) * (1.f / 127.f), 0.f, 1.f); if (first) v->pwp[k] = pw[k]; }
  v->fcur += (v->f - v->fcur) * v->gl;
- { const int fm = al == ALGO_FM;
+ { const int fm = one;
    float exA = fm ? vmod(t, P_VPAL) * 2.f : mp(v, tp, t, P_OO) + (mp(v, tp, t, P_OT) - 64.f) * (1.f / 768.f) + mp(v, tp, t, P_OPI) * (1.f / 12.f), exB = 0.f, det2 = 0.f,
          det = fm ? 0.f : mp(v, tp, t, P_OD) * (1.f / 127.f) * 50.f;
    if (on2) { exB = mp(v, tp, t, P_OO2) + (mp(v, tp, t, P_OT2) - 64.f) * (1.f / 768.f) + mp(v, tp, t, P_OPI2) * (1.f / 12.f); det2 = mp(v, tp, t, P_OD2) * (1.f / 127.f) * 50.f; }
@@ -441,7 +448,15 @@ static void voice_run(voice_t *v, int bl, int dst) {
   const uint32_t inc = (uint32_t)(int32_t)((k ? dB : dA) * 4294967296.f);
   float *dst = slow ? T : B[k]; if (slow) memset(T, 0, sizeof(float) * (size_t)bl);
   const float g0 = slow ? l0 : l0 * a0, g1 = slow ? l1 : l1 * a1, dg = (g1 - g0) * ibl;
-  if (al != ALGO_FM) gen_va(dst, bl, &v->ph[k], inc, k ? dB : dA, wv[k], pw[k], v->pwp[k], &v->rng, g0, dg);
+  if (drum0) {   /* FM-DRUM / MD: 11 OSC slots -> worm_drum_gen */
+    float kk[DR_N]; for (int q = 0; q < DR_N; q++) kk[q] = mp(v, tp, t, worm_drum_slot[q]);
+    if (first) { v->d.rng = v->rng; worm_drum_reset(&v->d, al, kk); }
+    const float pf = v->fcur * (1.f / 261.6256f) * exp2f(vmod(t, P_VPAL) * 2.f + (kk[10] - 64.f) * (1.f / 64.f));
+    const int ended = worm_drum_gen(dst, bl, &v->d, al, kk, pf, g0, dg);
+    if (rs_now) worm_drum_reset(&v->d, al, kk);   /* legato restart: this block faded out, the new hit starts next block */
+    else if (ended) drum_end = 1;                 /* удар отзвучал (-76 дБ): голос гасится сразу, без хвоста AMP-релиза — не считаем тишину */
+   }
+   else if (al != ALGO_FM) gen_va(dst, bl, &v->ph[k], inc, k ? dB : dA, wv[k], pw[k], v->pwp[k], &v->rng, g0, dg);
   else {   /* FM: 4 оператора. Слоты PLIST -> worm_fm_slot[FM_*] */
    #define FS(k_) mp(v, tp, t, worm_fm_slot[k_])
    fm4_t c; const int al4 = (int)(FS(FM_ALGO) + .5f) & 7;
@@ -486,8 +501,8 @@ static void voice_run(voice_t *v, int bl, int dst) {
    float a = a0; const float da = (a1 - a0) * ibl; for (int i = 0; i < bl; i++) { B[k][i] += T[i] * a; a += da; }
   }
  /* ---- filters: cutoff (+ENV) smoothed in ln-Hz, TPT coefficients once per block ---- */
-  flt_run(v, tp, t, k, B[k], bl, ev, vl, dr, first); }
- if (al == ALGO_FM) flt_run(v, tp, t, 1, X, bl, ev, vl, dr, first);   /* FM: тракт OSC2 выключен, F2 идёт последовательно после F1 */
+  if (!drum0) flt_run(v, tp, t, k, B[k], bl, ev, vl, dr, first); }   /* у ударных фильтров нет: тракт без F1/F2 (меньше нагрузка) */
+ if (one && !drum0) flt_run(v, tp, t, 1, X, bl, ev, vl, dr, first);   /* FM: тракт OSC2 выключен, F2 идёт последовательно после F1 */
  for (int i = 0; i < bl; i++) X[i] += Y[i];
  /* ---- amp distortion ---- */
  const int ads = (int)(mp(v, tp, t, P_ADS) + .5f); const float adw = mp(v, tp, t, P_ADW) * (1.f / 127.f);
@@ -499,7 +514,7 @@ static void voice_run(voice_t *v, int bl, int dst) {
  const float G = v->vel * chv[t] * mp(v, tp, t, P_AVOL) * (1.f / 127.f);
  /* TRANSIENT: boost = 2*tb - .3*(1-tb), tb decays by .86 per 64 samples. It used to step once per block (a staircase of 1.45 ms,
   * a buzz at the block rate); now tb decays per sample, so the gain curve is smooth */
- static float TG[BL];
+ float TG[BL];   /* на стеке: voice_run идёт параллельно на CPU0 и CPU1, общий static-буфер портил усиление соседнего голоса */
  if (trn > 0.f) { const float ka = 1.f - .3f * trn, kb = 2.3f * trn; float tbi = v->tb;
   for (int i = 0; i < bl; i++) { tbi *= TBR; TG[i] = ka + kb * tbi; } v->tb = tbi; }
  else { for (int i = 0; i < bl; i++) TG[i] = 1.f; v->tb *= .86f; }
@@ -516,6 +531,7 @@ static void voice_run(voice_t *v, int bl, int dst) {
  for (int i = 0; i < 5; i++) v->rp[i] = tg[i];
  v->lvp[0] = lvl; v->lvp[1] = lvl2; if (on1) v->pwp[0] = pw[0]; if (on2) v->pwp[1] = pw[1];
  if (rs_now) v->tb = 1.f;   /* legato restart: the fade block is over, the new note gets its transient (the signal is ~0 here, no step) */
+ if (drum_end) v->act = 0;   /* ударный голос свободен: следующий удар стартует новым голосом (сброс модели, атака с нуля) */
 }
 
 /* ------------------------------------------------------------------------------------------ FX ---- */

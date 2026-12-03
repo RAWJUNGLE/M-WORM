@@ -4,7 +4,7 @@
 #include "worm.h"
 #include "worm_fm_harm.h"   /* const int16_t worm_fm_harm[FM_NH][128] во flash */
 const char *const L_ON[]={"OFF","ON"},*const L_LEN[]={"0.063","0.125","0.25","0.375","0.5","0.625","0.75","0.875","1/16","1/8","3","1/4","5","6","7","1/2","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42","43","44","45","46","47","48","49","50","51","52","53","54","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80","81","82","83","84","85","86","87","88","89","90","91","92","93","94","95","96","97","98","99","100","101","102","103","104","105","106","107","108","109","110","111","112","113","114","115","116","117","118","119","120","121","122","123","124","125","126","127","128"},
-*const L_COND[]={"--","1:2","2:2","1:3","2:3","3:3","1:4","2:4","3:4","4:4","1:8","8:8","1ST","FILL","4BAR","NEV"},*const L_ALGO[]={"VA","FM","WT","AT","GS","EL","VA","VA","VA"},
+*const L_COND[]={"--","1:2","2:2","1:3","2:3","3:3","1:4","2:4","3:4","4:4","1:8","8:8","1ST","FILL","4BAR","NEV"},*const L_ALGO[]={"VA","FM","WT","-","-","-","FD","MD"},
 *const L_DIST[]={"OFF","OVR","DIST","FUZZ"},*const L_XT[]={"1/16","1/8","3/16","1/4","1/2"},*const L_FT[]={"OFF","LP","HP","BP"},
 *const L_LD[]={"OFF","PITCH","OCT","DETUNE","SUB","LEVEL","PW","CUT1","RES1","CUT2","RES2","PAN","VOL","DRIVE","FBMIX"},*const L_LW[]={"TRI","SIN","SQR","SAW","RND","EXP","RAMP","TDS"},*const L_LM[]={"FREE","HOLD","ONE","HALF"},*const L_LY[]={"OFF","ON"},*const L_LDIV[]={"1/16","1/8","1/4","1/2","1/1","2/1","4/1"},*const L_SCALE[]={"CHR","MAJ","MIN","DOR","PHR","LYD","MIX","PEN"},
 *const L_NOTE[]={"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"},*const L_CHORD[]={"OFF","OCT","5TH","MAJ","MIN"},*const L_PRE[]={"OFF","1BAR"},
@@ -15,9 +15,9 @@ const char *const L_ON[]={"OFF","ON"},*const L_LEN[]={"0.063","0.125","0.25","0.
 /* RETRIG: доля целой ноты (шаг 1X = 1/16): интервал = 16 шагов / den */
 const uint8_t worm_rtr_den[10]={0,2,4,8,12,16,24,32,48,64};
 /* WT / HIVE / CHIP / TOY удалены (нагрузка CPU и 32 КБ таблиц в пуле): номера оставлены пустыми ради совместимости сохранённых банков */
-const char *const worm_algo_names[9]={"VIRTUAL ANALOG","FM","WAVETABLE","-","-","-","-","-","-"};
-const int8_t worm_algo_list[NALGO_ON]={ALGO_VA,ALGO_FM,ALGO_WT};
-int worm_algo_ok(int a){return a==ALGO_VA||a==ALGO_FM||a==ALGO_WT;}
+const char *const worm_algo_names[9]={"VIRTUAL ANALOG","FM","WAVETABLE","-","-","-","FM-DRUM","MD DRUMS","-"};
+const int8_t worm_algo_list[NALGO_ON]={ALGO_VA,ALGO_FM,ALGO_WT,ALGO_FD,ALGO_MD};
+int worm_algo_ok(int a){return a==ALGO_VA||a==ALGO_FM||a==ALGO_WT||a==ALGO_FD||a==ALGO_MD;}
 int worm_algo_fix(int a){return worm_algo_ok(a)?a:ALGO_VA;}
 /* Полный список DEST-целей LFO. id=-2 = заголовок категории, -1 = OFF, иначе параметр PLIST.
  * OSC-группа зависит от алгоритма (VA/FM/WT) — в списке приведены WT; UI подменяет имена по P_OA. */
@@ -158,7 +158,8 @@ int worm_dest_order(int algo,uint8_t *idx,uint8_t *grp){int n=0;
 #define PUSH(i,g) do{idx[n]=(uint8_t)(i);grp[n]=(uint8_t)(g);n++;}while(0)
  PUSH(0,DG_NONE);
  if(algo==ALGO_FM){for(unsigned q=0;q<sizeof FMORD;q++)PUSH(FMORD[q],DG_SYN);}
- else{for(int i=2;i<=9;i++)PUSH(i,DG_OSC1);
+ else if(worm_drum_algo(algo)){for(int k=0;k<11;k++)PUSH(worm_dest_index(worm_drum_slot[k]),DG_SYN);PUSH(115,DG_SYN);}   /* FM-DRUM / MD: 11 параметров + PITCH ALL */
+  else{for(int i=2;i<=9;i++)PUSH(i,DG_OSC1);
   if(algo!=ALGO_WT){for(int i=11;i<=18;i++)PUSH(i,DG_OSC2);PUSH(111,DG_OSC2);}}
  for(unsigned q=0;q<sizeof CG/sizeof CG[0];q++){if(algo==ALGO_WT&&CG[q].wt_hide)continue;for(int i=0;i<CG[q].n;i++)PUSH(CG[q].i0+i,CG[q].g);}
 #undef PUSH
@@ -174,6 +175,7 @@ const char *worm_dest_item(int dest_idx,int algo){static char buf[24];
  int id=worm_dest_param(dest_idx);
  if(id==-1)return "Off";
  if(dest_idx==111)return "Pitch all";
+  if(worm_drum_algo(algo)){if(dest_idx==115)return "Pitch All";{int k=worm_drum_of(id);if(k>=0)return worm_drum_item(algo,k,W.p[P_OW]);}}
  if(algo==ALGO_FM&&dest_idx>=115){static const char *const N[]={"Pitch All","Pitch A and B2","Ratio All","AB Level","AB Attack","AB Decay","AB End","AB Delay"};if(dest_idx<=122)return N[dest_idx-115];}
  if(algo==ALGO_FM){int k=worm_fm_of(id);if(k>=0)return FMD[k].it;}
  if(id==P_OW)return algo==ALGO_WT?"Table":"Wave";
@@ -190,8 +192,10 @@ const char *worm_dest_item(int dest_idx,int algo){static char buf[24];
 const char *worm_dest_name(int dest_idx,int algo){static char buf[24];
  int id=worm_dest_param(dest_idx);
  if(id==-2||id==-1||dest_idx<0||dest_idx>=worm_dest_n)return worm_dest_list[dest_idx<0?0:dest_idx>=worm_dest_n?0:dest_idx].name;
- if(algo==ALGO_FM&&dest_idx<115){int k=worm_fm_of(id);if(k>=0){const char *s=FMD[k].it;int n=4;strcpy(buf,"SYN ");for(;*s&&n<22;s++)buf[n++]=(char)(*s>='a'&&*s<='z'?*s-32:*s);buf[n]=0;return buf;}}
- if(algo!=ALGO_FM&&dest_idx>=112&&dest_idx<=122)return worm_dest_list[dest_idx].name;
+ if(worm_drum_algo(algo)&&dest_idx!=115){int k=worm_drum_of(id);if(k>=0){const char *s=worm_drum_item(algo,k,W.p[P_OW]);int n=4;strcpy(buf,"SYN ");for(;*s&&n<22;s++)buf[n++]=(char)(*s>='a'&&*s<='z'?*s-32:*s);buf[n]=0;return buf;}}
+  if(algo==ALGO_FM&&dest_idx<115){int k=worm_fm_of(id);if(k>=0){const char *s=FMD[k].it;int n=4;strcpy(buf,"SYN ");for(;*s&&n<22;s++)buf[n++]=(char)(*s>='a'&&*s<='z'?*s-32:*s);buf[n]=0;return buf;}}
+ if(worm_drum_algo(algo)&&dest_idx==115)return "SYN PITCH ALL";
+  if(!worm_drum_algo(algo)&&algo!=ALGO_FM&&dest_idx>=112&&dest_idx<=122)return worm_dest_list[dest_idx].name;
  if(algo==ALGO_WT&&(id==P_OW||id==P_OP))return id==P_OW?"OSC1 TABLE":"OSC1 POS";
  if(id==P_OP&&algo==ALGO_VA)return "OSC1 PW";if(id==P_OP2&&algo==ALGO_VA)return "OSC2 PW";
  return worm_dest_list[dest_idx].name;}
@@ -201,6 +205,7 @@ const char *worm_dest_short(int dest_idx,int algo){static char b[8];
  int16_t ex[2];int id=worm_dest_param(dest_idx);
  if(id==-1)return "OFF";
  if(dest_idx==111)return "ALLP";
+  if(worm_drum_algo(algo)&&dest_idx!=115){int k=worm_drum_of(id);if(k>=0){const char *l=worm_drum_label(algo,k,W.p[P_OW]);return *l?l:"-";}}
  if(dest_idx>=112&&dest_idx<=122){static const char *const N[]={"OF B2","DEL A","DEL B","PITCH","PIT.B","RATAL","ABLEV","ABATK","ABDEC","ABEND","ABDLY"};return N[dest_idx-112];}
  if(id==-2){worm_str5(b,worm_dest_list[dest_idx].name);return b;}
  if(id<0)return "?";(void)ex;
@@ -248,7 +253,7 @@ static const preset_t PRS[NPRESET]={
 {"NOISE HAT",{P_OA,P_OW,P_E0D,P_E0S,P_E0R,P_F1T,P_F1C,-1},{0,5,15,0,10,2,100}},{"SUB",{P_OW,P_OS,P_OO,P_E0S,-1},{0,110,-1,110}},
 {"STAB",{P_OA,P_OW,P_E0D,P_E0S,P_E0R,-1},{0,2,25,20,20}},{"DRONE",{P_OD,P_OS,P_E0A,P_E0R,P_L0D,P_L0S,P_L0P,-1},{60,80,90,100,P_OD,3,40}},
 {"ARP SAW",{P_E0D,P_E0S,P_E0R,P_XMX,P_SDL,-1},{20,30,15,50,40}},
-{"SPARK",{P_OW,P_E0A,P_E0D,P_E0S,P_E0R,P_F1C,-1},{2,2,25,0,30,90}},
+{"MD HAT",{P_OA,P_OW,P_E0R,-1},{ALGO_MD,8,40}},
 {"HOUSE",{P_OW,P_E0A,P_E0R,P_F1C,P_F1E,-1},{0,8,45,75,60}},
 {"TECHNO",{P_OW,P_E0D,P_E0S,P_E0R,P_F1R,P_F1C,-1},{3,20,0,20,80,65}},
 {"DUB",{P_OW,P_OS,P_E0A,P_E0R,P_F1C,P_F1R,-1},{0,90,15,110,55,40}},
@@ -260,11 +265,11 @@ static const preset_t PRS[NPRESET]={
 {"SOFTPAD",{P_OD,P_E0A,P_E0R,P_F1C,P_SRV,-1},{30,80,110,60,40}},
 {"KEYS",{P_OW,P_E0A,P_E0D,P_E0S,P_E0R,P_F1C,-1},{1,6,35,25,40,65}},
 {"BELL2",{P_OA,P_OW,P_FR2,P_FR1,P_FE1,P_E0A,P_E0D,P_E0R},{1,5,13,5,20,0,60,80}},
-{"ORGAN",{P_OW,P_OS,P_E0A,P_E0S,P_E0R,-1},{0,60,0,120,5}},
-{"STRINGS",{P_OD,P_E0A,P_E0D,P_E0S,P_E0R,P_F1C,-1},{20,50,30,100,70,75}},
-{"DRONE2",{P_OD,P_OS,P_E0A,P_E0R,P_L0D,P_L0P,-1},{70,100,100,100,P_OW,20}},
-{"PERC",{P_OW,P_E0A,P_E0D,P_E0S,P_E0R,P_F1T,-1},{5,0,12,0,12,2}},
-{"ACID2",{P_F1C,P_F1R,P_F1E,P_E1D,P_E1S,P_E0S,P_E0R,-1},{45,95,115,30,5,90,12}},
+{"FD KICK",{P_OA,P_E0R,-1},{ALGO_FD,40}},
+{"FD SNARE",{P_OA,P_OW,P_E0R,-1},{ALGO_FD,1,40}},
+{"FD CLAP",{P_OA,P_OW,P_E0R,-1},{ALGO_FD,3,40}},
+{"MD KICK",{P_OA,P_E0R,-1},{ALGO_MD,40}},
+{"MD SNARE",{P_OA,P_OW,P_E0R,-1},{ALGO_MD,1,40}},
 {"FMKEYS",{P_OA,P_OW,P_FR2,P_FE1,P_E0A,P_E0D,P_E0R,-1},{1,2,7,25,4,35,35}}};
 
 /* Пользовательский пресет = 114 байт звука дорожки (всё, кроме NOTE/EUCLID/FX/глобалов) в этом порядке. */
@@ -321,7 +326,9 @@ int worm_param_is_track(int id)
  int user=!worm_prs_busy&&worm_store_preset_read(i,0,v);
  worm_patch_default(p);
  if(user){for(int k=0;k<PRS_NVALS;k++)p[PRS_IDS[k]]=(int8_t)v[k];}
- else{for(int k=0;k<8&&PRS[i].id[k]>=0;k++)if(PRS[i].id[k]==P_OA&&PRS[i].v[k]==ALGO_FM)worm_fm_defaults(p);   /* слоты OSC у FM значат другое */
+ else{for(int k=0;k<8&&PRS[i].id[k]>=0;k++)if(PRS[i].id[k]==P_OA&&PRS[i].v[k]==ALGO_FM)worm_fm_defaults(p);
+   for(int k=0;k<8&&PRS[i].id[k]>=0;k++)if(PRS[i].id[k]==P_OA&&worm_drum_algo(PRS[i].v[k])){int md=0;const int al=PRS[i].v[k];worm_drum_defaults(al,p);   /* модель ударного — из P_OW пресета */
+    for(int q=0;q<8&&PRS[i].id[q]>=0;q++)if(PRS[i].id[q]==P_OW)md=PRS[i].v[q];worm_drum_model(al,p,md);}   /* слоты OSC у FM значат другое */
   for(int k=0;k<8&&PRS[i].id[k]>=0;k++){int id=PRS[i].id[k],x=PRS[i].v[k];if(id==P_L0D)x=worm_dest_index(x);   /* в пресете DEST задан id параметра */
    p[id]=(int16_t)x;}}
  for(int k=P_GSC;k<NP;k++)p[k]=g[k];

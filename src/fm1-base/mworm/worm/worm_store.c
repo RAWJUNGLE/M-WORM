@@ -334,6 +334,7 @@ int worm_store_bank_save(int bank){if(bank!=img_bank||img_bank<0)return 0;int rc
  bank_dirty=0;flush_pos=0;return rc;}
 
 /* ---- проект: BPM, где мы были, и 32 пользовательских пресета в том же секторе ---- */
+#define PGDUP_ON 0x5A
 typedef struct { uint32_t magic; float bpm; int8_t bank, slot; int8_t usb_mode; int8_t rsv[3]; } proj_t;
 /* sbuf (4 KB, .noinit) — буфер сектора проекта/пресетов; с задачей сдвига банка не пересекается: flush не вложен */
 static int prs_hdr_ok(const uint8_t *h){uint32_t m;memcpy(&m,h,4);return m==PRS_MAGIC&&h[4]==1&&h[5]==NPRESET;}
@@ -366,7 +367,7 @@ int worm_store_preset_save(int i,const char *name,const uint8_t *vals){
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
 
-int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?1:0);   /* PAGE DUP: 0 = включён (ON), 1 = выключен (OFF); старые проекты (0xFF) = OFF */   /* цветовая схема GLO > COLOR */
+int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */
  uint8_t *buf=sbuf;if(worm_flash_read(PROJ_ADDR,buf,SECT))memset(buf,0xFF,SECT);
  if(!memcmp(buf,&pr,sizeof pr))return 0;   /* проект не изменился: сектор не стираем (SAVE раньше стирал его каждый раз) */
  memcpy(buf,&pr,sizeof pr);
@@ -377,7 +378,7 @@ int worm_store_proj_load(void){proj_t pr;if(worm_flash_read(PROJ_ADDR,&pr,sizeof
  if(pr.bpm>=40.f&&pr.bpm<=300.f)W.bpm=pr.bpm;if(pr.bank>=0&&pr.bank<NBANK)W.bank=pr.bank;if(pr.slot>=0&&pr.slot<NPAT)W.slot=pr.slot;
   W.usb_mode=1;   /* при старте всегда AUDIO+MIDI: диск — только явный выбор в меню USB */
   W.theme=(pr.rsv[0]>=0&&pr.rsv[0]<=3)?pr.rsv[0]:0;   /* старые проекты: 0xFF/мусор -> ORIGINAL */
-  W.pg_nodup=(pr.rsv[1]==0)?0:1;   /* только явный 0 = ON; 1 и старые 0xFF = OFF */
+  W.pg_nodup=(pr.rsv[1]==PGDUP_ON)?0:1;   /* ON только по метке: старые проекты (rsv=0) больше не включают PAGE DUP сами */
   return 0;}
 
 /* ---- LIVE: настройки и набор макросов банка в хвосте сектора проекта (после пресетов); остальные байты сектора не трогаем ---- */

@@ -8,7 +8,7 @@
 
 | Feature | Capabilities |
 | --- | --- |
-| Sound | 6 mono voices, per - track -> VA, FM, two oscillators, WT one oscillator, filters, envelopes, LFOs, parameter modulation |
+| Sound | 6 mono voices, per - track -> VA, FM, WT, FM-DRUM / MD drums, filters, envelopes, LFOs, parameter modulation |
 | Sequencer | 128 steps, 8 pages, per-step p-locks, retrigs, conditions, microtiming, Euclidean rhythms |
 | Presets | 32 slots, including a preset per step |
 | Effects | delay / reverb / chorus + master limiter |
@@ -32,7 +32,7 @@
 flowchart LR
     SEQ["**SEQ**<br/>pattern · BPM · bar<br/>EUC · PROB · COND · RETRIG"]
     V["**VOICE ×6**<br/>one voice per track"]
-    E["**ENGINE**<br/>VA · WT · FM"]
+    E["**ENGINE**<br/>VA · WT · FM<br/>FM-DRUM · MD"]
     S["**SHAPE**<br/>AMP/ADSR ×2<br/>FLT/ADSR ×2"]
     O["**OUT AMP**<br/>DIST · VOL/PAN<br/>TRANSIENT"]
     D["**DRY**<br/>L / R"]

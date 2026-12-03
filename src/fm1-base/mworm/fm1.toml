@@ -12,6 +12,7 @@ o2 = [
   "div64.c",
   "worm/worm_params.c",
   "worm/worm_synth.c",
+  "worm/worm_drum.c",
   "worm/worm_seq.c",
   "worm/worm_midi.c",
   "worm/worm_store.c",

@@ -80,7 +80,7 @@ void worm_lm_fmt(int id, int v, char *o) {
     default: break; }
     if (id >= 0 && id < NPALL) worm_fmt(id, v, o); else o[0] = 0;
 }
-static int wmax_al(int al) { return al == ALGO_FM ? 3 : al == ALGO_VA ? WAVE_SHAPES - 1 : WAVE_MAX; }
+static int wmax_al(int al) { return al == ALGO_FD ? 6 : al == ALGO_MD ? 11 : al == ALGO_FM ? 3 : al == ALGO_VA ? WAVE_SHAPES - 1 : WAVE_MAX; }
 static void put(int id, int trk, int v) {
     int mn, mx, cur; if (!worm_lm_get(id, trk, &cur, &mn, &mx)) return;
     if (v < mn) v = mn; if (v > mx) v = mx;

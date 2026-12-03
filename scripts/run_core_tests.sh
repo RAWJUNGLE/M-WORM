@@ -6,9 +6,9 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT/src/fm1-base/mworm" || exit 1
 
 TMP="${TMPDIR:-/tmp}/mworm-coretests"
-mkdir -p "$TMP" "$TMP/t" "$TMP/fmui"
+mkdir -p "$TMP" "$TMP/t" "$TMP/fmui" /tmp/t   # t_live writes its screen dumps to /tmp/t
 
-SRC="worm/worm_params.c worm/worm_midi.c worm/worm_seq.c worm/worm_store.c worm/worm_synth.c worm/worm_live.c worm/worm_lfx.c worm/worm_wt.c worm/worm_wt_data.c worm/worm_wt_main.c div64.c"
+SRC="worm/worm_params.c worm/worm_midi.c worm/worm_seq.c worm/worm_store.c worm/worm_synth.c worm/worm_drum.c worm/worm_live.c worm/worm_lfx.c worm/worm_wt.c worm/worm_wt_data.c worm/worm_wt_main.c div64.c"
 pass=0; fail=0; skip=0
 
 for f in tests/core/*.c; do

@@ -39,7 +39,7 @@ int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 м
 #define PLIST(X) \
  X(NR,"ROOT",24,96,60,F_NOTE,0) X(NV,"VEL",0,127,100,F_NUM,0) X(NL,"LEN",0,NLEN-1,LEN_DEF,F_LIST,L_LEN) X(NPR,"PROB",0,127,127,F_PCT,0) \
  X(NCD,"COND",0,15,0,F_LIST,L_COND) X(NFT,"FLT.T",0,1,1,F_LIST,L_ON) X(NLT,"LFO.T",0,1,1,F_LIST,L_ON) X(NPT,"PORT.T",0,127,45,F_NUM,0) X(NPO,"PORTA",0,1,0,F_LIST,L_ON) \
- X(OA,"ALGO",0,2,0,F_LIST,L_ALGO) X(OW,"WAVE",0,57,2,F_NUM,0) X(OP,"PW",0,127,64,F_NUM,0) X(OT,"TUNE",0,127,64,F_SG,0) X(OO,"OCT",-3,3,0,F_SGN,0) \
+ X(OA,"ALGO",0,7,0,F_LIST,L_ALGO) X(OW,"WAVE",0,57,2,F_NUM,0) X(OP,"PW",0,127,64,F_NUM,0) X(OT,"TUNE",0,127,64,F_SG,0) X(OO,"OCT",-3,3,0,F_SGN,0) \
  X(OD,"DETUNE",0,127,0,F_NUM,0) X(OS,"SUB",0,127,0,F_NUM,0) X(OL,"LEVEL",0,127,100,F_NUM,0) \
  X(OW2,"WAVE2",0,57,2,F_NUM,0) X(OP2,"PW2",0,127,64,F_NUM,0) X(OT2,"TUNE2",0,127,64,F_SG,0) X(OO2,"OCT2",-3,3,0,F_SGN,0) X(OD2,"DETUNE2",0,127,0,F_NUM,0) X(OS2,"SUB2",0,127,0,F_NUM,0) X(OL2,"LEVEL2",0,127,0,F_NUM,0) \
  X(OPI,"PITCH",-24,24,0,F_SGN,0) X(OPI2,"PITCH",-24,24,0,F_SGN,0) \
@@ -112,13 +112,30 @@ typedef struct { const char *name; int16_t mn, mx, def; uint8_t fmt; const char 
 LD(L_LDIV) LD(L_ON) LD(L_LEN) LD(L_COND) LD(L_ALGO) LD(L_DIST) LD(L_XT) LD(L_FT) LD(L_LD) LD(L_LW) LD(L_LM) LD(L_LY) LD(L_SCALE) LD(L_NOTE) LD(L_CHORD) LD(L_PRE) LD(L_SND) LD(L_MODE) LD(L_DIR) LD(L_SPD) LD(L_ARP) LD(L_MLW) LD(L_AMO) LD(L_RTR) LD(L_RTL)
 extern const pinfo_t worm_pinfo[NPALL];
 extern const char *const worm_algo_names[9];
-/* Движки (P_OA): 0 VA, 1 FM, 2 WAVETABLE (1 OSC / 1 FLT / 1 AMP, таблицы через WAVE 6..57: 5 MAIN по 64 кадра, 7 USER, 40 LIB; см. worm_wt.h).
+/* ---- FM-DRUM / MD (worm_drum.c): 11 параметров в слотах OSC: MODEL, K1..K8 (по модели), HPF, TUNE ---- */
+extern const uint8_t worm_drum_slot[11];
+int  worm_drum_algo(int algo);                                /* 1 = FM-DRUM или MD */
+int  worm_drum_of(int id);                                    /* id слота -> k 0..10 или -1 */
+int  worm_drum_nmodel(int algo);
+const char *worm_drum_mname(int algo,int m);
+void worm_drum_range(int algo,int k,int *mn,int *mx);
+int  worm_drum_clamp(int algo,int k,int v);
+const char *worm_drum_label(int algo,int k,int model);        /* подпись под ручкой (<=5), "" = ручки нет */
+const char *worm_drum_item(int algo,int k,int model);         /* имя в списке DEST */
+void worm_drum_fmt(int algo,int k,int model,int v,char *o);
+void worm_drum_model(int algo,int16_t *p,int model);          /* выбрать модель: ручки получают её заводские значения */
+void worm_drum_defaults(int algo,int16_t *p);                 /* при входе в движок */
+float worm_drum_decay(int algo,const int16_t *p);             /* основное время спада, с (экран) */
+void worm_drum_restore(int16_t *p);                           /* при выходе из движка: слоты к значениям PLIST */
+/* Движки (P_OA): 0 VA, 1 FM, 2 WAVETABLE, 6 FM-DRUM, 7 MD (1 OSC / 1 FLT / 1 AMP, таблицы через WAVE 6..57: 5 MAIN по 64 кадра, 7 USER, 40 LIB; см. worm_wt.h).
  * Номера остальных (WT/AT/GS/ELMYRA/HIVE/CHIP/TOY) удалены вместе со старым движком:
  * старый патч с ними играет как VA (worm_algo_fix). */
 #define ALGO_VA 0
 #define ALGO_FM 1
 #define ALGO_WT 2                    /* WAVETABLE: 1 OSC / 1 FLT / 1 AMP */
-#define NALGO_ON 3
+#define ALGO_FD 6                    /* FM-DRUM: ударные на FM (Larsson): BD SD TOM CLAP RIM COWB CYMB; слоты OSC1/OSC2, как у FM */
+#define ALGO_MD 7                    /* MD: Machinedrum TRX (модели TR-808): BD SD XT XC RS CP CL CB CH OH CY MA. Номера 3..5 заняты старыми удалёнными движками -> играют как VA */
+#define NALGO_ON 5
 extern const int8_t worm_algo_list[NALGO_ON];   /* доступные движки в порядке меню ALGO */
 int worm_algo_ok(int a);                         /* 1 = движок есть в прошивке */
 int worm_algo_fix(int a);                        /* удалённый/неизвестный -> VA */
