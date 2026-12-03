@@ -13,7 +13,7 @@
 flowchart LR
     SEQ["**SEQ**<br/>паттерн · BPM · такт<br/>EUC · PROB · COND · RETRIG"]
     V["**VOICE ×6**<br/>один голос на дорожку"]
-    E["**ENGINE**<br/>VA · WT · FM"]
+    E["**ENGINE**<br/>VA · WT · FM<br/>FM-DRUM · MD"]
     S["**SHAPE**<br/>AMP/ADSR ×2<br/>FLT/ADSR ×2"]
     O["**OUT AMP**<br/>DIST · VOL/PAN<br/>TRANSIENT"]
     D["**DRY**<br/>L / R"]
