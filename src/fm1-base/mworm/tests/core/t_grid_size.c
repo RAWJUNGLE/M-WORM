@@ -25,12 +25,13 @@ int main(void)
     press(8); CK(U.scr==S_GRIDSZ,"second HOME opens GRID SIZE");
     {int w[4];widgets(w);CK(w[0]==P_GLN&&w[1]==P_GSX&&w[2]==P_GPG&&w[3]==P_GSW,"GRID SIZE knobs: GRID / SPD / PAGES / SWING");}
     worm_ui_render(fb);                         /* экран рисуется без вылета за границы */
-    CK(fb[(48-1)*LCD_W+4]==15,"T1 selected block drawn");
-    CK(fb[(48-1)*LCD_W+11]==15,"T1 digit stays visible");
-    CK(fb[(63-1)*LCD_W+4]==0,"unselected T2 has no block");
-    CK(fb[(48-3)*LCD_W+110]==15,"T1 bar outline drawn");
-    CK(fb[(63-3)*LCD_W+110]==15,"T2 bar outline drawn");
-    CK(fb[(123-2)*LCD_W+111]==15,"T6 bar fill drawn");
+    /* новый UI: строка дорожки t — y = 24 + t*17; выбранная — белый блок с тёмной подписью; ячейки длины с x = 26 */
+    CK(fb[(24+1)*LCD_W+5]==15,"T1 selected block drawn");
+    {int dk=0;for(int y=26;y<37;y++)for(int x=6;x<21;x++)dk+=fb[y*LCD_W+x]<8;CK(dk>5,"T1 label stays visible");}
+    CK(fb[(41+1)*LCD_W+5]==0,"unselected T2 has no block");
+    CK(fb[(24+13)*LCD_W+27]!=0,"T1 length cells drawn");
+    CK(fb[(41+13)*LCD_W+27]!=0,"T2 length cells drawn");
+    CK(fb[(109+13)*LCD_W+27]!=0,"T6 length cells drawn");
     press(8); CK(U.scr==S_SPG,"third HOME returns to SEQ PAGE");
     press(11);CK(U.scr==S_SPG,"SEQ from GRID SIZE cycle still opens SEQ PAGE");
     press(8);press(8);CK(U.scr==S_GRIDSZ,"GRID SIZE reachable again");

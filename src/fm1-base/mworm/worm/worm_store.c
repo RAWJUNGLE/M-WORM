@@ -396,3 +396,44 @@ int worm_store_lm_save(void){uint8_t n[23];n[0]='L';n[1]='3';n[2]=(uint8_t)worm_
  memcpy(buf+LM_OFF,n,23);worm_prs_busy=1;
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;if(!rc)worm_lm_dirty=0;return rc?-1:0;}
+
+/* ---- буфер обмена (OP6 — копировать, PIT — вставить, GLO2 — очистить) ----
+ * Канал: звуковые параметры дорожки (OSC, FLT, ENV, LFO, AMP, FX-посылы — всё, что worm_param_is_track) или параметры
+ * MIDI-дорожки; секвенция не копируется. Паттерн: запись паттерна текущего банка целиком. Шаг: шаг со всеми p-lock'ами. */
+static int16_t clip_p[NP]; static int8_t clip_ch = -1;            /* -1 пусто, 0 звуковой канал, 1 MIDI-канал */
+static int8_t clip_pb = -1, clip_ps = -1;                          /* паттерн: банк и слот (копируется ссылкой на запись) */
+static step_t clip_st; static uint8_t clip_sv;
+int worm_clip_has(int what){return what==0?clip_ch==0:what==1?clip_ch==1:what==2?(clip_ps>=0&&clip_pb==W.bank):clip_sv;}
+int worm_clip_ch_copy(int ch){if(ch<0||ch>=NTRK+NMTRK)return -1;worm_trk_sync();
+ if(ch<NTRK){memcpy(clip_p,W.tr[ch].p,sizeof W.tr[ch].p);clip_ch=0;}
+ else{memcpy(clip_p,W.mt[ch-NTRK].p,sizeof W.mt[0].p);clip_ch=1;}return 0;}
+int worm_clip_ch_paste(int ch){if(ch<0||ch>=NTRK+NMTRK)return -1;worm_trk_sync();
+ if(ch<NTRK){if(clip_ch!=0)return -1;for(int i=0;i<NP;i++)if(worm_param_is_track(i))W.tr[ch].p[i]=clip_p[i];}
+ else{if(clip_ch!=1)return -1;memcpy(W.mt[ch-NTRK].p,clip_p,sizeof W.mt[0].p);}
+ worm_trk_reload();return 0;}
+void worm_clip_ch_clear(int ch){if(ch<0||ch>=NTRK+NMTRK)return;worm_trk_sync();
+ if(ch<NTRK){trk_default(ch);worm_aut_gen++;}else{memset(&W.mpats[ch-NTRK],0,sizeof W.mpats[0]);worm_mtrk_default(ch-NTRK);}
+ worm_trk_reload();}
+void worm_clip_step_copy(const step_t *s){if(!s)return;clip_st=*s;clip_sv=1;}
+int worm_clip_step_paste(step_t *s){if(!s||!clip_sv)return -1;*s=clip_st;return 0;}
+void worm_clip_step_clear(step_t *s){if(!s)return;memset(s,0,sizeof *s);}
+int worm_clip_pat_copy(int m){if(m<0||m>=NPAT||img_bank<0)return -1;clip_pb=(int8_t)W.bank;clip_ps=(int8_t)m;return 0;}
+/* запись паттерна src -> ячейка кэша dst (dirty). src == W.slot — сначала зафиксировать текущее состояние */
+static int pat_put(int dst,const uint8_t *rec,uint32_t len){
+ if(dst==W.slot){if(len){if(unpack_rec(rec,rec+len)<0)return -1;}else new_empty();
+  worm_trk_reload();worm_trk_fix();cur_keep=0;return commit_cur();}
+ int j=mru_find(dst);if(j<0){j=mru_alloc(W.slot,dst);if(j<0)return -1;}
+ if(len&&rec!=mbuf[j]){if(rec>mbuf[j]&&rec<mbuf[j]+len){for(int q=(int)len-1;q>=0;q--)mbuf[j][q]=rec[q];}else memcpy(mbuf[j],rec,len);}   /* memmove нет в прошивке; источник может лежать в том же mbuf */
+ mru[j].slot=(int8_t)dst;mru[j].len=(uint16_t)len;mru[j].fv=0;mru[j].t=++mru_tick;
+ if(pending_end(-1)>BANK_SZ){mru[j].slot=-1;mru[j].dirty=0;return -1;}
+ {const int d=!mru_same_as_flash(j);if(d){bank_dirty=1;dirty_t=worm_ui_now;}mru[j].dirty=(uint8_t)d;}
+ return 0;}
+int worm_clip_pat_paste(int m){if(m<0||m>=NPAT||img_bank<0||clip_ps<0||clip_pb!=W.bank)return -1;const int src=clip_ps;if(src==m)return 0;
+ if(commit_cur()<0)return -1;
+ if(rlen[src]==0&&mru_find(src)<0)return pat_put(m,0,0);          /* пустой паттерн */
+ int i=mru_load(src,W.slot);if(i==-2)return pat_put(m,0,0);if(i<0)return -1;
+ if(m==W.slot)return pat_put(m,mbuf[i],mru[i].len);
+ int j=mru_find(m);if(j<0){j=mru_alloc(W.slot,src);if(j<0)return -1;}   /* ячейка источника не вытесняется */
+ if(j==i)return -1;
+ memcpy(mbuf[j],mbuf[i],mru[i].len);mru[j].slot=(int8_t)m;return pat_put(m,mbuf[j],mru[i].len);}
+int worm_clip_pat_clear(int m){if(m<0||m>=NPAT||img_bank<0)return -1;if(m!=W.slot&&commit_cur()<0)return -1;return pat_put(m,0,0);}

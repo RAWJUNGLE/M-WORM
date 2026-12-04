@@ -1,4 +1,4 @@
-/* Индикатор страниц секвенсора в шапке + всплывающие уведомления SAVED/BANK FULL. */
+/* Индикатор страниц секвенсора в подвале + всплывающие уведомления SAVED/BANK FULL. */
 #include <stdio.h>
 #include <string.h>
 #include "worm_ui.c"
@@ -11,17 +11,9 @@ static int ok = 1;
 static uint8_t fb[LCD_W * LCD_H];
 #define PX(x,y) fb[(y) * LCD_W + (x)]
 
-/* x первого квадратика: те же плашки шапки, что и в screen() */
-static int page_x(int p)
-{
-    char b[40];int hx=0,hw;
-    hw=tw("T1",1)+4;hx+=hw+2;
-    sprintf(b,"PTA01");hw=tw(b,1)+4;hx+=hw+2;
-    {int bb=(int)(W.bpm*2.f+0.5f);sprintf(b,"%d.%d",bb/2,(bb%2)*5);hw=tw(b,1)+4;hx+=hw;}
-    return hx+2+p*11;                 /* SQ=8, GAP=3 */
-}
-#define INNER(p) PX(page_x(p)+4,5)
-#define OUTLINE(p) PX(page_x(p),2)
+/* полоса страниц в подвале (светлая полоса): контур и заливка тёмные */
+#define INNER(p) (PX(PSX+(p)*6+2,PSY+2)==0)
+#define OUTLINE(p) (PX(PSX+(p)*6,PSY)==0)
 
 static void page_tests(void)
 {
@@ -35,29 +27,29 @@ static void page_tests(void)
     W.pats[0].s[7*16+1].mt=1;                             /* стр.8: микротайминг */
     W.run=1;W.cur=2*16+5;                                 /* бегунок на стр.3 */
     worm_ui_now=0;worm_ui_render(fb);                     /* фаза мигания 0 */
-    CK(OUTLINE(1)==15,"page square outline always drawn");
-    CK(INNER(0)==15,"used page filled (trigger)");
-    CK(INNER(1)==0,"empty page not filled");
-    CK(INNER(2)==0,"playhead page blinks: off phase");
-    CK(INNER(6)==0,"page 7 unused");
-    CK(INNER(7)==15,"used page filled (microtiming)");
-    CK(PX(page_x(4)+4,10)==15,"edited page underlined");
+    CK(OUTLINE(1),"page square outline always drawn");
+    CK(INNER(0),"used page filled (trigger)");
+    CK(!INNER(1),"empty page not filled");
+    CK(!INNER(2),"playhead page blinks: off phase");
+    CK(!INNER(6),"page 7 unused");
+    CK(INNER(7),"used page filled (microtiming)");
+    CK(PX(PSX+4*6+2,PSY+7)==0,"edited page underlined");
     worm_ui_now=250;worm_ui_render(fb);                   /* фаза мигания 1 */
-    CK(INNER(2)==15,"playhead page blinks: on phase");
-    CK(INNER(0)==15,"other pages keep static fill");
+    CK(INNER(2),"playhead page blinks: on phase");
+    CK(INNER(0),"other pages keep static fill");
     /* STOP: курсор REC может продолжать бежать, но мигания нет — он не отражает воспроизведение */
     W.run=0;W.cur_run=1;W.cur=2*16+5;worm_ui_now=250;worm_ui_render(fb);
-    CK(INNER(2)==15,"stop: no blinking, static used fill");
-    CK(INNER(0)==15,"stop: other pages unchanged");
+    CK(INNER(2),"stop: no blinking, static used fill");
+    CK(INNER(0),"stop: other pages unchanged");
     W.cur_run=0;W.cur=-1;
     /* страницы за пределами длины дорожки не считаются используемыми */
     W.p[P_GLN]=32;W.run=0;W.cur=-1;worm_ui_render(fb);
-    CK(INNER(7)==0,"step beyond sequence length ignored");
+    CK(!INNER(7),"step beyond sequence length ignored");
     /* MIDI-дорожка: та же полоса, свой паттерн */
     worm_select_mtrack(0);memset(&W.mpats[0],0,sizeof W.mpats[0]);
     W.p[P_GLN]=128;W.p[P_GPG]=8;W.mpats[0].s[2*16+5].on=1;
     W.run=1;W.cur=3*16+2;worm_ui_now=0;worm_ui_render(fb);
-    CK(INNER(3)==0 && INNER(2)==15,"MIDI track: own page strip");
+    CK(!INNER(3) && INNER(2),"MIDI track: own page strip");
     W.run=0;W.cur=-1;W.mid=0;worm_select_track(0);
 }
 
@@ -75,18 +67,18 @@ static void popup_tests(void)
     worm_ui_render(fb);
     CK(PX(x,y)==15&&PX(x+w-1,y+h-1)==15,"popup border");
     CK(PX(x+1,y+1)==15,"popup header filled");
-    CK(PX(x+2,y+20)==0,"popup body cleared");
-    CK(dark_pixels(x+3,y+2,96,8)>20,"popup title text drawn");
+    CK(PX(x+2,y+22)==0,"popup body cleared");
+    CK(dark_pixels(x+3,y+2,w-6,14)>20,"popup title text drawn");
 
     say(MK_FULL,0,40);msg_box(&x,&y,&w,&h);
     CK(!strcmp(msg_title(),"BANK FULL"),"BANK FULL title");
     worm_ui_render(fb);
-    CK(PX(x,y)==15&&dark_pixels(x+3,y+2,96,8)>15,"BANK FULL popup drawn");
+    CK(PX(x,y)==15&&dark_pixels(x+3,y+2,w-6,14)>15,"BANK FULL popup drawn");
 
     U.pre=6;say(MK_PRS,6,120);msg_box(&x,&y,&w,&h);
     CK(!strcmp(msg_title(),"PRESET SAVED"),"PRESET SAVED title");
     worm_ui_render(fb);
-    CK(PX(x,y)==15&&dark_pixels(x+3,y+2,96,8)>20,"PRESET SAVED popup drawn");
+    CK(PX(x,y)==15&&dark_pixels(x+3,y+2,w-6,14)>20,"PRESET SAVED popup drawn");
     U.msg=0;worm_ui_render(fb);
 }
 

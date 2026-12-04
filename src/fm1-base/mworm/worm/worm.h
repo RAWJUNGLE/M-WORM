@@ -401,6 +401,11 @@ enum { LFX_A_FILT, LFX_A_CRUSH, LFX_A_DUCK, LFX_A_N };
 void worm_lfx_arm(int on); void worm_lfx_reset(void); void worm_lfx_key(int fx, int on); unsigned worm_lfx_held(void);
 void worm_lfx_set(int w, int v); int worm_lfx_get(int w); const char *worm_lfx_name(int fx);
 float worm_lfx_block(float *L, float *R, int n);        /* мастер-блок; -1 = ничего не менял (idle), иначе пик */
-int worm_store_lm_load(void); int worm_store_lm_save(void);   /* настройки LIVE + набор банка: хвост сектора проекта */
+int worm_store_lm_load(void); int worm_store_lm_save(void);
+/* буфер обмена: what 0 звуковой канал, 1 MIDI-канал, 2 паттерн (текущий банк), 3 шаг. ch: 0..NTRK-1 звуковые, NTRK.. MIDI */
+int worm_clip_has(int what);
+int worm_clip_ch_copy(int ch); int worm_clip_ch_paste(int ch); void worm_clip_ch_clear(int ch);
+int worm_clip_pat_copy(int m); int worm_clip_pat_paste(int m); int worm_clip_pat_clear(int m);
+void worm_clip_step_copy(const step_t *s); int worm_clip_step_paste(step_t *s); void worm_clip_step_clear(step_t *s);
 
 #endif

@@ -72,7 +72,7 @@ void worm_drum_model(int a, int16_t *p, int m) {
  const dm_t *d = dmod(a, m); p[worm_drum_slot[0]] = (int16_t)(m < 0 ? 0 : m >= worm_drum_nmodel(a) ? worm_drum_nmodel(a) - 1 : m);
  for (int k = 0; k < DR_NK; k++) p[worm_drum_slot[k + 1]] = (int16_t)kdf(&d->k[k]);
  { int v = d->hpf <= 20.f ? 0 : kdf(&(kd_t){"HPF", 'H', 20, 12000, d->hpf}); p[worm_drum_slot[9]] = (int16_t)v; } }
-void worm_drum_defaults(int a, int16_t *p) { worm_drum_model(a, p, 0); p[worm_drum_slot[10]] = 64; p[P_E0S] = 127; }   /* ударным нужна полная сустейн-ступень амп-огибающей */
+void worm_drum_defaults(int a, int16_t *p) { worm_drum_model(a, p, 0); p[worm_drum_slot[10]] = 64; p[P_E0S] = 127; }   /* ENV голоса у ударных не работает; E0S оставлен полным для совместимости банков */
 void worm_drum_restore(int16_t *p) { for (int k = 0; k < DR_N; k++) p[worm_drum_slot[k]] = worm_pinfo[worm_drum_slot[k]].def; }
 
 /* ------------------------------------------------------------------ DSP ---- */
@@ -92,8 +92,8 @@ static inline float fmb(dr_t *s, int b, uint32_t ic, uint32_t im, float dev, flo
 void worm_drum_reset(dr_t *s, int a, const float *k) {
  const int m = (int)(k[0] + .5f); const uint32_t seed = s->rng ? s->rng : 0x9E3779B9u; memset(s, 0, sizeof *s); s->rng = seed;
  s->ea = s->eb = s->em = s->ef = s->en = s->es = 1.f;
- if (a == ALGO_FD) { if (m == 0) s->p[0] = s->p[1] = 1u << 30; else if (m == 2) s->p[0] = s->p[1] = (uint32_t)(k[8] * (1.f / 127.f) * 1073741824.f); }
- else if (a == ALGO_MD && m == 0) s->p[0] = 1u << 30; }
+ /* бочки стартуют с нулевой фазы синуса: старт с пика (1<<30) давал ступеньку от 0 до 1 в первом сэмпле — щелчок на каждом ударе */
+ if (a == ALGO_FD && m == 2) s->p[0] = s->p[1] = (uint32_t)(k[8] * (1.f / 127.f) * 1073741824.f); }
 
 #define BLK 64
 int worm_drum_gen(float *o, int n, dr_t *s, int a, const float *k, float pf, float g, float dg) {
