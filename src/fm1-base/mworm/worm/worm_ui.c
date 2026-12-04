@@ -762,10 +762,6 @@ void worm_ui_render(uint8_t *fb){F=fb;memset(fb,0,LCD_W*LCD_H);screen();}
 #define KEY_MONO 20   /* C#5 (нота 73): подпись MONO на корпусе */
 #define KEY_POLY 22   /* D#5 (нота 75): подпись POLY на корпусе */
 static int krole(int i);   /* forward: объявлена ниже */
-/* MUTE MIDI-дорожек при зажатой SEL: D#5 / C#5 / A#4 / G#4 = M1..M4 (ноты 75/73/70/68 без сдвига октавы) */
-static int mmute_key(int i){switch(53+i){case 75:return 0;case 73:return 1;case 70:return 2;case 68:return 3;}return -1;}
-/* MUTE звуковых дорожек 5 и 6: D#4 / F#4 (ноты 63 / 66) — продолжают ряд OP1-OP4 (F#3,G#3,A#3,C#4): слева направо чёрные клавиши = T1..T6 */
-static int tmute_key(int i){switch(53+i){case 63:return 4;case 66:return 5;}return -1;}
 static void to(int s);     /* forward: объявлена ниже (нужна в worm_ui_lights) */
 #define PRE_MS 2000u    /* окно выбора пресета: показать 2 с и вернуться на прошлое меню */
 #define PICK_MS 10000u   /* выбор паттерна/банка: возврат на последнее меню через 10 с без действий */
@@ -840,13 +836,10 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     if (U.map) {                                       /* LFO MAP: белые клавиши 1-8 = LFO, выбранный дышит */
         for (int i = 0; i < 27; i++) { int m = krole(i);
             if (m >= 0 && m < NLFO) { if (m == U.map_lfo) bk |= 1u << i; else dk |= 1u << i; } }
-    } else if (U.hb & (1u << 3)) {                     /* зажатая SEL: выбор дорожки — белые клавиши 0..3; заглушенный трек гаснет */
+    } else if ((U.hb & (1u << 3)) || U.scr == S_VOX) {   /* выбор дорожки: белые клавиши 1-6 = T1-T6, 13-16 = M4..M1 */
         for (int i = 0; i < 27; i++) { int m = krole(i);
-            if (m >= 0 && m < NTRK) { if (worm_trk_muted(m)) {} else if (!W.mid && m == U.chan) bk |= 1u << i; else dk |= 1u << i; }
-            if (m >= 12 && m <= 15) { int q = 15 - m; if (worm_mtrk_muted(q)) {} else if (W.mid && q == W.mpat) bk |= 1u << i; else dk |= 1u << i; }   /* MIDI-дорожки M1..M4 = клавиши шагов 16..13 */
-            if (m >= 16 && m <= 19) { int mu = (U.hb & (1u << 8)) ? worm_mtrk_muted(m - 16) : worm_trk_muted(m - 16); if (mu) dk |= 1u << i; else k |= 1u << i; }
-            { int q = mmute_key(i); if (q >= 0) { if (worm_mtrk_muted(q)) dk |= 1u << i; else k |= 1u << i; } }   /* MUTE MIDI M1..M4: звучит — ярко, заглушена — тускло */
-    { int q = tmute_key(i); if (q >= 0 && !(U.hb & (1u << 8))) { if (worm_trk_muted(q)) dk |= 1u << i; else k |= 1u << i; } } }   /* MUTE T5/T6 (D#4 / F#4) */   /* с HOME — MUTE MIDI-дорожек */   /* чёрные = MUTE каналов: звучит — ярко, заглушен — тускло */
+            if (m >= 0 && m < NTRK) { const int mu = worm_trk_muted(m); if (mu) dk |= 1u << i; else if (!W.mid && m == U.chan) bk |= 1u << i; else k |= 1u << i; }
+            if (m >= 12 && m <= 15) { const int q = 15 - m, mu = worm_mtrk_muted(q); if (mu) dk |= 1u << i; else if (W.mid && q == W.mpat) bk |= 1u << i; else k |= 1u << i; } }
     } else
     {
         static const int op_map[4] = {1,3,5,8};   /* F#3,G#3,A#3,C#4 = OP1..OP4 */
@@ -856,15 +849,16 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
         } else if (U.scr == S_PTN) {                 /* паттерны: белые клавиши 0..15; паттерн текущей дорожки дышит */
             for (int i = 0; i < 27; i++) { int m = krole(i);
                 if (m >= 0 && m < NPAT) { if (m == W.slot) bk |= 1u << i; else if (m == pend_pat) k |= 1u << i; else dk |= 1u << i; } }
-        } else if (U.scr == S_VOX) {                 /* VOICES: OP1-4 = MUTE треков (включённый горит ярко, заглушенный гаснет) */
-            for (int j = 0; j < 4; j++) { int mu = (U.hb & (1u << 8)) ? worm_mtrk_muted(j) : worm_trk_muted(j); if (mu) dk |= 1u << op_map[j]; else k |= 1u << op_map[j]; }
         } else {
         int cur = -1;
         switch(U.scr){case S_NOTE:cur=0;break;case S_OSC:cur=1;break;case S_AMP:cur=2;break;
                       case S_FLT:cur=3;break;}
         if (!U.hold_op) {
-            if (U.hb & (1u << 8)) {                        /* HOME: подсветить все OP1-4 */
+            if (U.hb & (1u << 8)) {                        /* HOME: шаги = карта мьютов T1-6 / M4..M1, OP1-4 = страницы */
                 for (int j = 0; j < 4; j++) if (j != 3 || !drum_trk()) k |= 1u << op_map[j];   /* ударные: OP4 не горит */
+                for (int i = 0; i < 27; i++) { int m = krole(i);
+                    if (m >= 0 && m < NTRK) { if (worm_trk_muted(m)) dk |= 1u << i; else k |= 1u << i; }
+                    if (m >= 12 && m <= 15) { const int q = 15 - m; if (worm_mtrk_muted(q)) dk |= 1u << i; else k |= 1u << i; } }
             } else if (U.rec && cur >= 0) {                /* REC: только открытое меню */
                 k |= 1u << op_map[cur];
             }
@@ -1159,7 +1153,7 @@ void worm_ui_button(int b,int dn){
    if(U.scr!=S_SET){U.set_prev=U.scr;U.set_tab=U.tab;}to(S_SET);U.hold_op_t=0;break;
   case 10: /* ARP — настройка арпеджио (удержание: страницы; звуковой ARP: стр. 2 = ARP>MIDI) */
    to(S_ARP);U.hold_op_t=0;break;
-  case 3: /* SEL: нажатие открывает VOICES (каналы), повторное — назад; в VOICES белые клавиши выбирают канал, чёрные — MUTE */
+  case 3: /* SEL: нажатие открывает VOICES (каналы), повторное — назад; в VOICES белые клавиши выбирают канал, HOME+клавиша — MUTE */
    if(U.scr==S_VOX){to(U.sel_prev);}else{U.sel_prev=U.scr;U.sel_k=0;to(S_VOX);}break;
   case 8: /* HOME: в секвенсоре — переключить EUCLID (SEQ -> HOME) */
    if(U.scr==S_SPG)to(S_EUCL);else if(U.scr==S_EUCL)to(S_GRIDSZ);else if(U.scr==S_GRIDSZ)to(S_SPG);
@@ -1230,12 +1224,11 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
  if(!dn&&i==ui_chold_i){ui_chold=-1;ui_chold_i=-1;}   /* отпустили удержанный канал */
  if(!dn&&U.scr==S_PTN&&ui_phold>=0&&m==ui_phold){int q=ui_phold;ui_phold=-1;if(!ui_pact){pat_request(q);U.hold=-1;U.lk=0;to(U.pick_prev);worm_full_redraw=1;}else pick_touch();return;}   /* паттерн: переключение по отпусканию, если не было COPY/PASTE/CLEAR */
  if(dn&&(i==KEY_OP6||i==KEY_PIT||i==KEY_GLO2)&&clip_key(i))return;
+ if(dn&&!lm_on&&!U.confirm&&!U.hold_op&&(U.hb&(1u<<8))&&m>=0&&(m<NTRK||(m>=12&&m<=15))&&U.scr!=S_BANK&&U.scr!=S_PTN){
+  if(m<NTRK)worm_trk_mute(m,!worm_trk_muted(m));else worm_mtrk_mute(15-m,!worm_mtrk_muted(15-m));return;}   /* HOME+шаг: MUTE дорожки (1-6 = T1-T6, 13-16 = M4..M1) */
  if(dn&&((U.hb&(1u<<3))||(U.scr==S_VOX&&!lm_on))){ /* VOICES (SEL): белые клавиши выбирают дорожку: у каждой СВОЯ секвенция (W.pats[дорожка]) и свой голос */
   if(m>=0&&m<NTRK){rel_live();worm_select_track(m);U.chan=m;U.sel=-1;U.hold=-1;U.lk=0;U.sel_k=1;fix_prev();ui_chold=m;ui_chold_i=i;}
   else if(m>=12&&m<=15){rel_live();worm_select_mtrack(15-m);U.sel=-1;U.hold=-1;U.lk=0;U.sel_k=1;fix_prev();ui_chold=NTRK+15-m;ui_chold_i=i;}   /* M1..M4 = клавиши шагов 16/15/14/13 */
-  else if(m>=16&&m<=19){if(U.hb&(1u<<8))worm_mtrk_mute(m-16,!worm_mtrk_muted(m-16));else worm_trk_mute(m-16,!worm_trk_muted(m-16));U.sel_k=1;}   /* SEL + чёрная клавиша OP1-4 (F#3,G#3,A#3,C#4, справа от белых каналов) = MUTE канала 1-4 */
-  else{int q=mmute_key(i);if(q>=0){worm_mtrk_mute(q,!worm_mtrk_muted(q));U.sel_k=1;}   /* SEL + D#5/C#5/A#4/G#4 = MUTE MIDI-дорожек M1..M4 (как аудио-мьюты) */
-   else{int tq=tmute_key(i);if(tq>=0&&!(U.hb&(1u<<8))){worm_trk_mute(tq,!worm_trk_muted(tq));U.sel_k=1;}}}   /* SEL + D#4 / F#4 = MUTE дорожек T5 / T6 */
   return;}
  if(lm_on){lm_key(i,dn);return;}   /* LIVE: белые = паттерны (HOME: мьюты), чёрные = эффекты */
  if(!dn){if(U.lv[i]>=0){worm_live_off(U.lv[i]);U.lv[i]=-1;}
@@ -1244,8 +1237,7 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
   if(U.hold==m&&m>=0&&m<16){if(!U.lk){step_t *s=sel();if(s)worm_step_toggle(s);}U.hold=-1;U.lk=0;}
   if(U.hold_k==m&&m>=0&&m<16){U.hold_k=-1;U.lk=0;}   /* обычный режим: сброс зажатого триггера после p-lock пресета */
   return;}
- if(U.scr==S_VOX&&!(U.hb&(1u<<8))){int tq=tmute_key(i);if(tq>=0){worm_trk_mute(tq,!worm_trk_muted(tq));return;}}   /* VOICES: D#4 / F#4 = MUTE треков 5 / 6 */
- if(m>=16&&m<=19){if(U.scr==S_VOX){if(U.hb&(1u<<8))worm_mtrk_mute(m-16,!worm_mtrk_muted(m-16));else worm_trk_mute(m-16,!worm_trk_muted(m-16));return;}   /* VOICES: OP1-4 = MUTE треков 1-4 */
+ if(m>=16&&m<=19){
   if(U.rec||(U.hb&(1u<<8))){U.hold_op_t=0;op_menu(m-16);return;}  /* OP1-4: меню в REC или при HOME */
   /* иначе — обычная чёрная нота (режим синтезатора) */
   if(!U.rec){U.lv[i]=n;worm_live_on(n,100);}
