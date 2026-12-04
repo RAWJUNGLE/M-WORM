@@ -61,6 +61,12 @@ static float lph[NTRK][NLFO], lfo_v[NTRK][NLFO], lfo_holdv[NTRK][NLFO];
 static uint8_t lfo_on[NTRK][NLFO];
 static float lfo_mod[NTRK][NP + NVDEST];   /* + виртуальные цели (Pitch All / Pitch A+B2) */       /* sum of LFO modulation per parameter (normalised), valid for this block */
 static float chv[NTRK];               /* smoothed channel level */
+/* VU экрана AMP: пик дорожки ПОСЛЕ amp (VOL/PAN), до посылов и мастера. Пишет аудио-поток, читает UI. */
+static volatile float vu_env[NTRK][2], vu_hold[NTRK][2];
+static uint16_t vu_hold_n[NTRK][2];
+#define VU_REL 0.9945f                 /* спад уровня за блок 64 сэмпла: ~260 мс */
+#define VU_HOLD_N 450                  /* ~0.65 с держим планку пика */
+#define VU_HOLD_REL 0.9975f            /* потом планка плавно опускается (~0.7 с) */
 static int edst[NTRK]; static float edep[NTRK];
 static int ms_i16 = 1;
 static int rt_hint, out_off;
@@ -240,6 +246,8 @@ void worm_synth_off_trk(int t) { for (int i = 0; i < NVOICE; i++) if (V[i].act &
 int worm_synth_active(int v) { return v >= 0 && v < NVOICE ? V[v].act : 0; }
 int worm_synth_active_trk(int t) { int n = 0; for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) n++; return n; }
 float worm_synth_env4(void) { for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == W.pat) return V[i].env[4]; return 0.f; }
+float worm_synth_vu(int t, int ch) { return (unsigned)t < NTRK ? vu_env[t][ch ? 1 : 0] : 0.f; }
+float worm_synth_vu_hold(int t, int ch) { return (unsigned)t < NTRK ? vu_hold[t][ch ? 1 : 0] : 0.f; }
 
 /* ------------------------------------------------------------------------------------------ shared buses ---- */
 static float BL_L[BL], BR_[BL], BD[BL], BV[BL], BC[BL];   /* dry L/R, delay / reverb / chorus sends */
@@ -548,8 +556,12 @@ static void voice_run(voice_t *v, int bl, int dst) {
  if (first) for (int i = 0; i < 5; i++) v->rp[i] = tg[i];
  { float gl = v->rp[0], gr = v->rp[1]; const float dl = (tg[0] - gl) * ibl, dr_ = (tg[1] - gr) * ibl;
    const int ti = t - tap_base; const int tapt = (tap_mode == 1 || tap_mode == 2) && ti >= 0 && ti < TAPN;
-   float *tl = tapt ? TL[ti] : NULL, *tr = tapt ? TRK_R[ti] : NULL;
-   for (int i = 0; i < bl; i++) { float y = trn_on ? X[i] * TG[i] : X[i], l = y * gl, r = y * gr; L[i] += l; R[i] += r; if (tl) { tl[i] += l; tr[i] += r; } gl += dl; gr += dr_; } }
+   float *tl = tapt ? TL[ti] : NULL, *tr = tapt ? TRK_R[ti] : NULL; float pl = 0.f, pr = 0.f;
+   for (int i = 0; i < bl; i++) { float y = trn_on ? X[i] * TG[i] : X[i], l = y * gl, r = y * gr; L[i] += l; R[i] += r; if (tl) { tl[i] += l; tr[i] += r; }
+    { const float al = fabsf(l), ar = fabsf(r); if (al > pl) pl = al; if (ar > pr) pr = ar; }
+    gl += dl; gr += dr_; }
+   if (pl > vu_env[t][0]) { vu_env[t][0] = pl; vu_hold[t][0] = pl; vu_hold_n[t][0] = VU_HOLD_N; }
+   if (pr > vu_env[t][1]) { vu_env[t][1] = pr; vu_hold[t][1] = pr; vu_hold_n[t][1] = VU_HOLD_N; } }
  { for (int q = 0; q < 3; q++) { const float s0 = v->rp[2 + q], s1 = tg[2 + q]; if (s0 == 0.f && s1 == 0.f) continue;
     if (dst) PBf[dst - 1][q] = 1;
     else { if (q == 0) bus_d = 1; else if (q == 1) bus_v = 1; else bus_c = 1; }
@@ -587,6 +599,7 @@ void worm_synth_init(void) {
  memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
  memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_lp, 0, sizeof rv_lp);
  memset(vcost, 0, sizeof vcost); smp_m = 0;
+ memset(vu_env, 0, sizeof vu_env); memset(vu_hold, 0, sizeof vu_hold); memset(vu_hold_n, 0, sizeof vu_hold_n);
  dly_w = 0; dly_lp = 0.f; dly_tail = rv_tail = ch_tail = 0; ch_w = 0; ch_ph = 0; clk_n = 0; dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0.f; lim_g = 1.f; lim_pk = 0.f; lim_hold = 0; lim_gmin = 1.f;
  worm_patch_default(PP);
 }
@@ -677,6 +690,10 @@ void worm_synth_smp_info(int *m, uint32_t *a0, uint32_t *w1, uint32_t *w2) {   /
 void worm_synth_render(int16_t *out, int frames) {
  for (int n = 0; n < frames; n += BL) {
   const int bl = frames - n < BL ? frames - n : BL;
+  /* VU: спад за блок; планка пика сначала стоит, потом опускается. Голоса ниже только поднимают уровень. */
+  for (int q = 0; q < NTRK; q++) for (int c = 0; c < 2; c++) {
+   vu_env[q][c] *= VU_REL;
+   if (vu_hold_n[q][c]) vu_hold_n[q][c]--; else vu_hold[q][c] *= VU_HOLD_REL; }
   aut_block(); lfo_block(bl);
   for (int t = 0; t < NTRK; t++) chv[t] += (PP[P_C0L + t] * .01f - chv[t]) * .25f;
   memset(BL_L, 0, sizeof(float) * bl); memset(BR_, 0, sizeof(float) * bl); memset(BD, 0, sizeof(float) * bl); memset(BV, 0, sizeof(float) * bl); memset(BC, 0, sizeof(float) * bl);

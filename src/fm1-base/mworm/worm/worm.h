@@ -219,6 +219,8 @@ int  worm_synth_active_trk(int t);               /* сколько голосо�
 void worm_synth_click(int accent, int vol);
 void worm_synth_retrig_hint(int on);             /* 1 = следующий note_on — повторный удар ретриггера (огибающие с нуля) */
 float worm_synth_env4(void);                     /* текущее значение E4 (свободного ADSR) активного голоса выбранного трека (0..1) для UI */
+float worm_synth_vu(int t, int ch);             /* пик дорожки после amp (VOL/PAN) 0..~1.4: сглаженный уровень для VU */
+float worm_synth_vu_hold(int t, int ch);        /* удержанная планка пика той же дорожки для VU */
 
 /* ---- sequencer ---- */
 typedef struct { uint8_t on, note, vel, len, prob, cond; int8_t mt; uint8_t nl; uint8_t chord[4]; struct { uint8_t id; int8_t v; } lk[MAXLK];

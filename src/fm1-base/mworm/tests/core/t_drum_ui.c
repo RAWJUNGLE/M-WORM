@@ -17,6 +17,9 @@ int main(void)
  memset(nor, 0xFF, sizeof nor); worm_init(); worm_ui_init(); worm_ui_now = 1000;
  for(int al=6;al<=7;al++){
   setv(P_OA, al);CK(W.p[P_OA]==al&&W.tr[W.pat].p[P_OA]==al,"engine set");CK(W.p[P_E0S]==127,"drum amp SUS full");
+  {uint32_t b2,k2,d2,dk2,bb2,bk2;worm_ui_lights(&b2,&k2,&d2,&dk2,&bb2,&bk2);
+   CK(!((b2|d2|bb2)&(1u<<2)),"drum: ENV LED off (bit 2)");
+   CK(((b2|d2|bb2)&(1u<<4))!=0,"drum: EDIT LED still on (bit 4)");}
   to(S_OSC);CK(ntabs()==3,"drum OSC has 3 pages");
   int w[4];U.tab=0;widgets(w);CK(w[0]==P_OW&&w[1]==worm_drum_slot[1]&&w[3]==worm_drum_slot[3],"page 1 = MODEL K1 K2 K3");
   U.tab=2;widgets(w);CK(w[0]==worm_drum_slot[8]&&w[2]==worm_drum_slot[10]&&w[3]==-1,"page 3 = K8 HPF TUNE");
@@ -28,5 +31,6 @@ int main(void)
   CK(worm_dest_param(dest_vo[1])==P_OW,"first DEST row = MODEL");CK(strlen(worm_dest_short(dest_vo[2],al))<=5,"short DEST name");
  }
  setv(P_OA,ALGO_VA);CK(W.p[P_OW]==worm_pinfo[P_OW].def&&W.p[P_OS2]==worm_pinfo[P_OS2].def,"leaving drums restores OSC slots");
+ {uint32_t b2,k2,d2,dk2,bb2,bk2;worm_ui_lights(&b2,&k2,&d2,&dk2,&bb2,&bk2);CK(((b2|d2|bb2)&(1u<<2))!=0,"VA: ENV LED lit again");}
  setv(P_OA,ALGO_FD);setv(P_OA,ALGO_FM);CK(W.p[P_FR2]==3,"drum -> FM loads FM defaults");
  printf(ok?"DRUM UI OK\n":"DRUM UI FAIL\n");return ok?0:1;}

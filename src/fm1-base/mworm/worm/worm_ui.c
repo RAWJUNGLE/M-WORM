@@ -470,6 +470,8 @@ static void adsr_draw(int a,int d,int s,int r){const float top=PY0+8.f,bot=PY0+P
   if(yc<bot)grect(xx,(int)(yc+1.f),1,(int)(bot-yc),GG);}
  const float xs[5]={x0+6.f,x1,x2,x3,x4},ys[5]={bot,top,yy,yy,bot};tpoly(xs,ys,5,2.f,15);
  for(int k=1;k<4;k++){grect((int)xs[k]-3,(int)ys[k]-3,7,7,15);dash_v((int)xs[k],(int)ys[k]+5,PY0+PH-2,2,15);}}
+/* VU экрана AMP: уровень в дБ (-54..+3) -> доля высоты 0..1; логарифм даёт «музыкальную» шкалу */
+static float vu_hf(float a){if(!(a>0.f))return 0.f;float db=8.6858896f*logf(a);if(db<-54.f)db=-54.f;if(db>3.f)db=3.f;return (db+54.f)*(1.f/57.f);}
 /* AMP: передаточная кривая перегруза (с D/WET) слева, выход L/R (VOL + PAN) справа */
 static void amp_panel(void){char b[24],c[12];const int ds=val(P_ADS);const float g=1.f+val(P_ADR)/127.f*(ds==1?3:ds==2?10:30),w=val(P_ADW)/127.f;
  const int bx=PX0,by=PY0,bw=118,bh=PH;gbox(bx,by,bw,bh,15);dash_h(bx+1,bx+bw-2,by+bh/2,3,GG);dash_v(bx+bw/2,by+1,by+bh-2,3,GG);
@@ -477,11 +479,16 @@ static void amp_panel(void){char b[24],c[12];const int ds=val(P_ADS);const float
  {float xs[57],ys[57];for(int i=0;i<=56;i++){float x=i/28.f-1.f,y=ds?tanhf(x*g):x;y=x*(1.f-w)+y*w;xs[i]=bx+2.f+(i/56.f)*(bw-5);ys[i]=by+bh/2.f-y*(bh/2.f-4.f);}tpoly(xs,ys,57,2.f,15);}
  worm_fmt(P_ADS,ds,c);sprintf(b,"DIST %s",c);ft(bx+5,by+13,b,FT11B,0,15);
  worm_fmt(P_ADW,val(P_ADW),c);sprintf(b,"D/W %s",c);ft(bx+5,by+bh-5,b,FT11,0,GG);
- /* выход: равномощная панорама */
- const pinfo_t *pp=&worm_pinfo[P_APAN],*pv=&worm_pinfo[P_AVOL];float pn=(float)(val(P_APAN)-pp->mn)/(float)(pp->mx-pp->mn),vl=(float)(val(P_AVOL)-pv->mn)/(float)(pv->mx-pv->mn);
- float gl=vl*cosf(pn*1.5708f)*1.4142f,gr=vl*sinf(pn*1.5708f)*1.4142f;if(gl>1.f)gl=1.f;if(gr>1.f)gr=1.f;
- const int ox=bx+bw+8,ow=PX0+PW-ox,top=by+20,hh=bh-36;gbox(ox,by,ow,bh,15);ft(ox+ow/2,by+13,"OUTPUT",FT11B,1,15);
- for(int k=0;k<2;k++){int x=ox+22+k*38,h=(int)((k?gr:gl)*hh+.5f);gbox(x,top,22,hh,GG);if(h>0)grect(x+2,top+hh-h,18,h,15);ft(x+11,by+bh-4,k?"R":"L",FT11,1,15);}
+ /* выход: живой VU после amp (VOL/PAN, включая модуляцию), L/R; планка пика держится и плавно опускается */
+ const int ox=bx+bw+8,ow=PX0+PW-ox,top=by+22,hh=bh-38,ih=hh-4,iy=top+2;gbox(ox,by,ow,bh,15);ft(ox+ow/2,by+13,"OUTPUT",FT11B,1,15);
+ const int vt=(W.pat>=0&&W.pat<NTRK)?W.pat:0;
+ for(int k=0;k<2;k++){const int x=ox+20+k*38;gbox(x,top,22,hh,GG);grect(x+2,iy,18,ih,2);
+  float hf=vu_hf(worm_synth_vu(vt,k))*ih;int h=(int)hf;if(h>ih)h=ih;
+  for(int j=0;j<h;j++)grect(x+2,iy+ih-1-j,18,1,15);
+  if(h<ih){const float fr=hf-h;if(fr>.03f){const int a=(int)(fr*15.f+.5f);for(int i=0;i<18;i++)bpx(x+2+i,iy+ih-1-h,a,15);}}   /* дробная кромка: ход без ступенек */
+  float pf=vu_hf(worm_synth_vu_hold(vt,k))*ih;int p=(int)pf;if(p>ih)p=ih;
+  if(p>h+1){grect(x+2,iy+ih-p,18,p-h,6);grect(x+2,iy+ih-p,18,1,15);}   /* след и яркая планка удержанного пика */
+  ft(x+11,by+bh-4,k?"R":"L",FT11,1,15);}
  for(int q=0;q<=4;q++)grect(ox+48,top+q*(hh-1)/4,6,1,GG);}
 /* AMP SEND: схема прохождения сигнала дорожки в три посыла, толщина линии = уровень */
 static void send_panel(void){char b[12];static const int I[3]={P_SDL,P_SRV,P_SCH};static const char *N[3]={"DLY","REV","CHO"};static const int ys[3]={26,56,86};
@@ -918,7 +925,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
             if (worm_clip_has(what)) k |= 1u << KEY_PIT; else dk |= 1u << KEY_PIT; }
         else if (U.scr == S_PTN || (U.rec && !U.live)) { k &= ~m3; bk &= ~m3; dk |= m3; }
     }
-    if (!lm_on && drum_trk()) { b &= ~(1u << 4); db &= ~(1u << 4); bb &= ~(1u << 4); }   /* ударные: ENV не горит */
+    if (!lm_on && drum_trk()) { b &= ~(1u << 2); db &= ~(1u << 2); bb &= ~(1u << 2); }   /* ударные: ENV (id 2) не горит; EDIT (id 4) остаётся доступен */
     *btns = b; *keys = k; *dim_btns = db; *dim_keys = dk; *breath_btns = bb; *breath_keys = bk;
 }
 void worm_ui_init(void){ui_chold=ui_chold_i=ui_phold=-1;ui_pact=ui_rec_live=ui_rec_auto=0;ui_rec_t0=0;lm_on=0;lm_chan=0;lm_pend=-1;worm_lm_defaults(&worm_lm_bank);worm_lm_own=0;memset(&U,0,sizeof U);U.sel=-1;U.hold=-1;U.hold_k=-1;U.sav_yes=1;U.scr=S_NOTE;U.hold_op_t=-1;memset(U.lv,-1,sizeof U.lv);for(int k=0;k<4;k++)enc_rate_reset(k);}
