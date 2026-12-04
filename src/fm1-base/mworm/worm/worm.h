@@ -275,7 +275,8 @@ float worm_lfo_value(int lfo);                   /* текущее значен�
 #define NENV 5     /* огибающие дорожки: E0 = amp OSC1, E3 = amp OSC2, E1/E2 = фильтры 1/2, E4 = свободная (DEST-маппинг) */
 int  worm_step_lock_get(const step_t *s, int id, int *v);
 void worm_step_lock_set(step_t *s, int id, int v);
-int  worm_euclid_gate(int hits, int off, int lim, int mute, int step);   /* 1 = шаг играет (euclid) */
+int  worm_euclid_gate(int hits, int off, int lim, int mute, int step);   /* 1 = на шаге пульс рисунка euclid */
+void worm_euclid_write(pattern_t *pt, int len, int hits, int off, int lim);   /* EUCLID -> триггеры шагов (видны и правятся в STEP SEQ) */
 void worm_step_toggle(step_t *s);
 void worm_step_init(step_t *s);                 /* заполнить новый шаг значениями по умолчанию (note==0 = шаг не инициализирован) */
 void worm_trig(const step_t *s, int trk);       /* trk = дорожка 0..3 */
@@ -406,6 +407,6 @@ int worm_store_lm_load(void); int worm_store_lm_save(void);
 int worm_clip_has(int what);
 int worm_clip_ch_copy(int ch); int worm_clip_ch_paste(int ch); void worm_clip_ch_clear(int ch);
 int worm_clip_pat_copy(int m); int worm_clip_pat_paste(int m); int worm_clip_pat_clear(int m);
-void worm_clip_step_copy(const step_t *s); int worm_clip_step_paste(step_t *s); void worm_clip_step_clear(step_t *s);
+void worm_clip_step_copy(const step_t *s); int worm_clip_step_paste(step_t *s); void worm_clip_step_clear(step_t *s);   /* настройки LIVE + набор банка: хвост сектора проекта */
 
 #endif

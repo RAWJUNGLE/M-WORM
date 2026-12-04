@@ -17,7 +17,7 @@ for f in tests/core/*.c; do
   grep -q '#include "worm_ui.c"' "$f" && srcs=$(echo "$srcs" | sed 's| worm/worm_ui.c||')
   grep -q '#include "worm_store.c"' "$f" && srcs=$(echo "$srcs" | sed 's| worm/worm_store.c||')
   case "$n" in
-    t_euclid|t_pattern_pick|t_store_tail)
+    t_pattern_pick|t_store_tail)
       echo "SKIP $n (stale test, not applicable to FM4)"
       skip=$((skip + 1)); continue;;
   esac

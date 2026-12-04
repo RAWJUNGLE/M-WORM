@@ -129,13 +129,11 @@ static int snap(int n){n+=W.p[P_GTR];int sc=W.p[P_GSC];if(!sc)return n;int r=W.p
 static const int8_t CHI[5][2]={{0,0},{12,0},{7,0},{4,7},{3,7}};
 
 /* ---- EUCLID ----
- * E.HITS (0..16) пульсов равномерно на E.LIMIT (1..16) тактов; E.OFS — сдвиг рисунка. HITS=0 — euclid выключен (играют включённые шаги
- * как обычно). Иначе euclid САМ ставит триггеры на пульсах (шаг не обязан быть включён: нота/velocity/p-lock берутся из текущего
- * шага, если он заполнен, иначе — из NOTE TRIG дорожки), а включённые шаги вне пульсов молчат. Рисунок крутится по кругу длиной
- * LIMIT на каждый такт часов дорожки — независимо от длины паттерна и направления воспроизведения (при LIMIT != LENGTH получаются
- * полиритмы). E.MUTE глушит все пульсы.
- * Рисунок — алгоритм Бьёрклунда (Toussaint, «The Euclidean Algorithm Generates Traditional Musical Rhythms»): считается один раз
- * для каждой пары (hits, limit) — при старте, не в аудио-потоке. */
+ * Генератор: E.HITS (0..16) пульсов равномерно на E.LIMIT (1..16) шагов, E.OFS — сдвиг. Рисунок ЗАПИСЫВАЕТСЯ в шаги паттерна
+ * (worm_euclid_write): пульс — триггер, вне пульса — пустой шаг; рисунок повторяется каждые LIMIT шагов по всей длине (страницам).
+ * Дальше это обычные шаги: их видно и можно править в STEP SEQ (нота, p-lock, снять/поставить триггер). HITS=0 — шаги пустые.
+ * E.MUTE глушит дорожку, пока HITS>0. Рисунок — алгоритм Бьёрклунда (Toussaint, «The Euclidean Algorithm Generates Traditional
+ * Musical Rhythms»): считается один раз для каждой пары (hits, limit), не в аудио-потоке. */
 static uint16_t EM[17][17]; static uint8_t EV[17][17];
 static uint16_t bjorklund(int k,int n){   /* бит i = такт i */
  if(k<=0)return 0;
@@ -162,6 +160,12 @@ int worm_euclid_gate(int hits,int off,int lim,int mute,int step){
  if(off<0)off=0;
  int i=(int)(((uint32_t)step%(uint32_t)lim+(uint32_t)off)%(uint32_t)lim);
  return (eu_mask(hits,lim)>>i)&1;}
+
+/* EUCLID -> шаги pt[0..len-1]: на пульсе — триггер (уже стоящий шаг сохраняет ноту, p-lock, микротайминг; новый берёт NOTE TRIG дорожки),
+ * вне пульса — шаг очищается. hits<=0 — все шаги очищаются. */
+void worm_euclid_write(pattern_t *pt,int len,int hits,int off,int lim){if(!pt)return;if(len>NSTEP)len=NSTEP;
+ for(int k=0;k<len;k++){step_t *s=&pt->s[k];const int g=hits>0&&worm_euclid_gate(hits,off,lim,0,k);
+  if(g){if(!s->on){worm_step_init(s);s->on=1;}}else if(s->on)memset(s,0,sizeof *s);}}
 
 /* --- арпеджиатор (live-режим синтезатора): зажатые ноты раскладываются во времени --- */
 static int8_t arp_notes[12]; static int arp_n; static int arp_idx, arp_dir;
@@ -200,12 +204,9 @@ int worm_cond_hit(int cond,uint32_t loop)
  if(cond==14)return loop%4u==0u;
  return 0;   /* NEV */
 }
-static void fire_step(const step_t *s,int trk){int16_t *tp=W.tr[trk].p;step_t eu;
- if(tp[P_EUH]>0){   /* EUCLID ставит триггеры сам: на пульсе играем шаг, даже выключенный; вне пульса — тишина */
-  if(!worm_euclid_gate(tp[P_EUH],tp[P_EUO],tp[P_EUL],tp[P_EUM],(int)TS[trk].et))return;
-  if(!s->note){memset(&eu,0,sizeof eu);eu.on=1;eu.note=(uint8_t)tp[P_NR];eu.vel=(uint8_t)tp[P_NV];eu.len=(uint8_t)tp[P_NL];eu.prob=(uint8_t)tp[P_NPR];eu.cond=(uint8_t)tp[P_NCD];
-   eu.rtr=(uint8_t)W.p[P_RTR];eu.rtl=(uint8_t)W.p[P_RTL];eu.rtv=(int8_t)W.p[P_RTV];s=&eu;}   /* шаг не заполнен: параметры дорожки */
- }else if(!s->on)return;
+static void fire_step(const step_t *s,int trk){const int16_t *tp=W.tr[trk].p;
+ if(!s->on)return;
+ if(tp[P_EUH]>0&&tp[P_EUM])return;   /* EUCLID: рисунок записан в шаги (worm_euclid_write); E.MUTE глушит дорожку, пока euclid включён */
  int16_t e[NP];worm_effective_trk(s,trk,e);
  if((int)(rnd()%127)>=e[P_NPR])return;   /* PROB 0..127: при PROB=0 шаг не играет никогда */
  if(!worm_cond_hit(e[P_NCD],(uint32_t)TS[trk].loop))return;

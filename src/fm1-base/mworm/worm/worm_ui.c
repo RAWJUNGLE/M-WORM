@@ -181,7 +181,8 @@ static void setv(int id,int v){const pinfo_t *pi=&worm_pinfo[id];if(v<pi->mn)v=p
 }   /* ALGO — per-track; WAVE подрезается под новый алгоритм */
  else if(s&&(U.hold>=0||id<=P_NPO)){worm_step_init(s);if(id==P_NV)s->vel=v;else if(id==P_NL)s->len=v;else if(id==P_NPR)s->prob=v;else if(id==P_NCD)s->cond=v;else worm_step_lock_set(s,id,v);if(U.hold>=0)U.lk=1;}   /* p-lock: только зажатый шаг (STEP SEQ) или NOTE-параметры; звуковые в Live Record -> automation (ниже) */
  else wt(id,v);
- if(id==P_GPG){if(v>pgold)worm_pages_dup(pgold,v);W.p[P_GLN]=v*16;}   /* длина = страницы*16 (раньше LEN оставалась 16 — до 128 шагов не росла) */
+ if(id==P_GPG){if(v>pgold)worm_pages_dup(pgold,v);W.p[P_GLN]=v*16;}
+ if(id>=P_EUH&&id<P_EUM){worm_euclid_write(PT(),W.p[P_GLN],W.p[P_EUH],W.p[P_EUO],W.p[P_EUL]);worm_full_redraw=1;}   /* EUCLID: рисунок сразу в шаги дорожки — виден и правится в STEP SEQ */   /* длина = страницы*16 (раньше LEN оставалась 16 — до 128 шагов не росла) */
  if(id==P_GLN||id==P_GDR||id==P_GSX||id==P_GSW||id==P_GPG||id==P_GVP)worm_trk_sync();
   /* Live Record: вращение ручки звукового параметра -> точка automation на текущем шаге */
   if(U.live&&W.run&&W.cur>=0&&id>=P_OA&&id<=P_E3V&&worm_param_is_track(id))worm_aut_rec(W.pat,id,W.cur,v);}   /* режимы секвенсора — у каждого канала свои */

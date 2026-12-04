@@ -1,58 +1,54 @@
-/* EUCLID: ставит триггеры сам (на пульсах Бьёрклунда), не зависит от включённых шагов, длины паттерна и направления;
- * E.LIMIT — длина цикла, E.OFS — сдвиг, E.MUTE — тишина, HITS=0 — обычный секвенсор. Звуковая дорожка (перехват note_on) и MIDI-дорожка.
- * Сборка (хост): gcc -O2 -DFM1_HOST_TEST -Iworm -I. -I../include tests/core/t_euclid.c worm/worm_*.c div64.c -lm \
- *                    -Wl,--wrap=worm_synth_note_on_v -o t_euclid */
+/* EUCLID — генератор: ручки E.HITS / E.OFS / E.LIMIT записывают рисунок Бьёрклунда в шаги дорожки (видны и правятся в STEP SEQ),
+ * рисунок повторяется каждые LIMIT шагов по всей длине; уже стоящий шаг на пульсе сохраняет ноту и p-lock; HITS=0 — шаги пустые;
+ * дальше играют обычные шаги (правка шага слышна); E.MUTE глушит дорожку. Звуковая и MIDI-дорожка. */
 #include <stdio.h>
 #include <string.h>
-#include <stdlib.h>
-#include "worm.h"
-int worm_flash_read(uint32_t a,void*b,uint32_t l){memset(b,0xFF,l);return 0;}
-int worm_flash_write(uint32_t a,const void*b,uint32_t l){(void)a;(void)b;(void)l;return 0;}
-int worm_flash_erase(uint32_t a,uint32_t l){(void)a;(void)l;return 0;}
-extern int __real_worm_synth_note_on_v(const int16_t*,int,int,int,int,int,int);
-static int tn,tstep[4096],tnote[4096],tvel[4096],ttrk[4096];
-int __wrap_worm_synth_note_on_v(const int16_t*e,int note,int vel,int gate,int trk,int primary,int lv){
- if(primary&&tn<4096){tstep[tn]=W.trk_step[trk];tnote[tn]=note;tvel[tn]=vel;ttrk[tn]=trk;tn++;}
- return __real_worm_synth_note_on_v(e,note,vel,gate,trk,primary,lv);}
-static int mn,mstep[4096],mnote[4096];
-void worm_midi_out(int st,int d1,int d2){if((st&0xF0)==0x90&&d2&&mn<4096){mstep[mn]=worm_midi_pos(0);mnote[mn]=d1;mn++;}}
-static int16_t o[256*2];
-static int ok=1;
-#define CK(c,m) do{if(!(c)){printf("FAIL %s\n",m);ok=0;}}while(0)
-static void setp(int id,int v){W.tr[0].p[id]=(int16_t)v;if(!W.mid&&W.pat==0)W.p[id]=(int16_t)v;}
-static void clear(void){memset(W.pats,0,sizeof W.pats);memset(W.mpats,0,sizeof W.mpats);}
-/* steps ticks of track 0 at 120 BPM (1/16 = 5512 samples) */
-static void play_ticks(int steps){worm_play();int fr=(int)(worm_step_len()*(uint32_t)steps)+300;for(int f=0;f<fr;f+=256)worm_render(o,256);worm_stop();worm_render(o,256);}
-static void fresh(int len){worm_init();W.bpm=120.f;W.tr[0].len=(int16_t)len;W.mt[0].len=(int16_t)len;tn=mn=0;
- for(int t=1;t<NTRK;t++)worm_trk_mute(t,1);for(int m=1;m<NMTRK;m++)worm_mtrk_mute(m,1);clear();}
-/* трек-шаги, на которых сработали триггеры дорожки 0 за первые steps тактов, в виде строки x/. */
-static void pat(char*out,int steps){memset(out,'.',steps);out[steps]=0;for(int i=0;i<tn;i++)if(ttrk[i]==0&&tstep[i]<steps)out[tstep[i]]='x';}
-int main(void){char s[160];
- /* E(5,16) на пустой дорожке: триггеры расставляет euclid; нота = ROOT дорожки */
- fresh(16);setp(P_EUH,5);setp(P_EUL,16);play_ticks(16);pat(s,16);printf("E(5,16) empty track : %s (%d hits)\n",s,tn);
- CK(!strcmp(s,"x..x..x..x..x..."),"E(5,16) pattern");CK(tn==5,"5 hits");CK(tnote[0]==60&&tvel[0]==100,"defaults from track NOTE TRIG");
- /* цикл LIMIT=8 при длине 16: E(3,8) повторяется дважды */
- fresh(16);setp(P_EUH,3);setp(P_EUL,8);play_ticks(16);pat(s,16);printf("E(3,8) in LEN 16     : %s\n",s);CK(!strcmp(s,"x..x..x.x..x..x."),"E(3,8) twice");
- /* LIMIT не обрезает, а замыкает цикл: E(5,12) на 24 тактах = два одинаковых полуцикла */
- fresh(24);setp(P_EUH,5);setp(P_EUL,12);play_ticks(24);pat(s,24);printf("E(5,12) in LEN 24    : %s\n",s);CK(!strncmp(s,s+12,12)&&tn==10,"E(5,12) cycle of 12");
- /* полиритм: LEN 16, LIMIT 12 — цикл euclid не привязан к длине паттерна */
- fresh(16);setp(P_EUH,5);setp(P_EUL,12);play_ticks(32);printf("E(5,12) in LEN 16 x32 ticks: %d hits (want 13-14)\n",tn);CK(tn==13||tn==14,"polyrhythm: cycle 12 ticks inside LEN 16");
- /* сдвиг: OFS=2 */
- fresh(16);setp(P_EUH,3);setp(P_EUL,8);setp(P_EUO,2);play_ticks(8);pat(s,8);printf("E(3,8) ofs 2         : %s\n",s);CK(!strcmp(s,".x..x.x."),"offset rotates the pattern left by 2");
- /* включённые шаги вне пульсов молчат; заполненный, но выключенный шаг на пульсе играет СВОЮ ноту */
- fresh(16);for(int i=0;i<16;i++){step_t*st=&W.pats[0].s[i];worm_step_init(st);st->on=(i!=3);st->note=(uint8_t)(40+i);st->mt=-50;}
- setp(P_EUH,5);setp(P_EUL,16);play_ticks(16);pat(s,16);printf("on-steps vs euclid   : %s\n",s);CK(!strcmp(s,"x..x..x..x..x..."),"euclid ignores on/off");
- int f3=-1;for(int i=0;i<tn;i++)if(tstep[i]==3)f3=tnote[i];CK(f3==43,"off-but-filled step plays its own note on a pulse");
- /* E.MUTE */
- fresh(16);setp(P_EUH,5);setp(P_EUM,1);play_ticks(16);CK(tn==0,"E.MUTE silences pulses");
- /* HITS=0: обычный секвенсор */
- fresh(16);for(int i=0;i<16;i+=4){step_t*st=&W.pats[0].s[i];worm_step_init(st);st->on=1;st->mt=-50;}play_ticks(16);pat(s,16);printf("HITS=0 (plain)       : %s\n",s);CK(!strcmp(s,"x...x...x...x..."),"HITS=0 plays enabled steps");
- /* направление RANDOM: ритм euclid остаётся ровным, считает такты, а не позиции */
- fresh(16);W.tr[0].dir=3;setp(P_EUH,4);setp(P_EUL,16);play_ticks(64);CK(tn==16,"random direction: 4 hits per 16 ticks, steady");
- /* MIDI-дорожка M1 */
- fresh(16);W.mt[0].p[worm_mpos(P_EUH)]=5;W.mt[0].p[worm_mpos(P_EUL)]=16;play_ticks(16);
- {char m[40];memset(m,'.',16);m[16]=0;for(int i=0;i<mn;i++)m[(mstep[i]+15)%16]='x';   /* note-on идёт с mTIME-задержкой в полшага: позиция уже сдвинулась на 1 */
-  printf("MIDI E(5,16) empty   : %s (%d notes)\n",m,mn);CK(mn==5&&!strcmp(m,"x..x..x..x..x..."),"MIDI euclid: E(5,16), 5 notes");CK(mnote[0]==W.mt[0].p[worm_mpos(P_NR)],"MIDI default note");}
- /* UI-функция: HITS=0 -> все такты включены, LIMIT цикл */
- CK(worm_euclid_gate(0,0,16,0,7)==1,"gate: off = always");CK(worm_euclid_gate(3,0,8,0,8)==worm_euclid_gate(3,0,8,0,0),"gate: cycle of limit");
- printf(ok?"EUCLID OK\n":"EUCLID FAIL\n");return ok?0:1;}
+#include "worm_ui.c"
+static uint8_t nor[1 << 20];
+int worm_flash_read(uint32_t a, void *b, uint32_t l){memcpy(b, nor + a, l); return 0;}
+int worm_flash_write(uint32_t a, const void *b, uint32_t l){for (uint32_t i = 0; i < l; i++) nor[a + i] &= ((const uint8_t *)b)[i]; return 0;}
+int worm_flash_erase(uint32_t a, uint32_t l){memset(nor + a, 0xFF, l); return 0;}
+static int mn;
+void worm_midi_out(int s, int a, int b){(void)a; if ((s & 0xF0) == 0x90 && b) mn++;}
+static int ok = 1;
+#define CK(c, m) do { if (!(c)) { printf("FAIL %s\n", m); ok = 0; } } while (0)
+static void row(const pattern_t *pt, int n, char *o){for (int k = 0; k < n; k++) o[k] = pt->s[k].on ? 'x' : '.'; o[n] = 0;}
+static int16_t ob[512];
+/* играть steps шагов; вернуть число блоков, где дорожка 0 звучала */
+static int play(int steps){int act = 0; worm_play(); int fr = (int)(worm_step_len() * (uint32_t)steps) + 300;
+ for (int f = 0; f < fr; f += 256) { worm_render(ob, 256); act += worm_synth_active_trk(0) > 0; } worm_stop(); worm_render(ob, 256); return act;}
+int main(void)
+{
+    char s[140];
+    memset(nor, 0xFF, sizeof nor); worm_init(); worm_ui_init(); W.bpm = 120.f;
+    for (int t = 1; t < NTRK; t++) worm_trk_mute(t, 1);
+    worm_select_track(0); U.chan = 0; memset(&W.pats[0], 0, sizeof W.pats[0]); to(S_EUCL);
+    setv(P_GLN, 16); setv(P_EUL, 16);
+    setv(P_EUH, 5); row(&W.pats[0], 16, s); printf("E(5,16): %s\n", s);
+    CK(!strcmp(s, "x..x..x..x..x..."), "E(5,16) written into the steps");
+    CK(W.pats[0].s[0].note == W.p[P_NR] && W.pats[0].s[0].vel == W.p[P_NV], "new pulse steps take NOTE TRIG defaults");
+    /* правка шага на пульсе переживает смену рисунка, если шаг остаётся пульсом */
+    W.pats[0].s[0].note = 72; worm_step_lock_set(&W.pats[0].s[0], P_F1C, 33);
+    setv(P_EUL, 8); setv(P_EUH, 3); row(&W.pats[0], 16, s); printf("E(3,8) in 16: %s\n", s);
+    CK(!strcmp(s, "x..x..x.x..x..x."), "LIMIT 8: pattern repeats every 8 steps");
+    { int v; CK(W.pats[0].s[0].note == 72 && worm_step_lock_get(&W.pats[0].s[0], P_F1C, &v) && v == 33, "edited pulse step keeps note and p-lock"); }
+    setv(P_EUO, 1); row(&W.pats[0], 16, s); printf("E(3,8) ofs 1: %s\n", s); CK(s[0] == '.' && s[15] == 'x', "offset shifts the pattern");
+    setv(P_EUO, 0);
+    /* по всей длине (страницы) */
+    setv(P_GPG, 2); setv(P_EUH, 4); row(&W.pats[0], 32, s); printf("E(4,8) in 32: %s\n", s);
+    CK(!strncmp(s, s + 8, 8) && !strncmp(s, s + 24, 8), "pattern covers every page");
+    /* шаги — обычные: правка в STEP SEQ слышна */
+    setv(P_GPG, 1); setv(P_EUL, 16); setv(P_EUH, 16); for (int k = 1; k < 16; k++) memset(&W.pats[0].s[k], 0, sizeof(step_t));   /* только шаг 1 */
+    worm_trk_sync(); int a1 = play(16); CK(a1 > 0, "euclid steps play");
+    /* E.MUTE */
+    setv(P_EUM, 1); worm_trk_sync(); int a2 = play(16); CK(a2 == 0, "E.MUTE silences the track"); setv(P_EUM, 0);
+    /* HITS 0: шаги пустые */
+    setv(P_EUH, 0); row(&W.pats[0], 16, s); CK(!strcmp(s, "................"), "HITS 0 clears the steps");
+    /* STEP SEQ видит рисунок: экран SEQ PAGE рисует включённые шаги залитыми */
+    setv(P_EUH, 4); to(S_SPG); { static uint8_t fb[LCD_W * LCD_H]; worm_ui_render(fb); CK(fb[(38 + 1) * LCD_W + 6 + 1] == 15 && fb[(38 + 1) * LCD_W + 6 + 28 + 1] == 0, "SEQ PAGE shows step 1 on, step 2 off"); }
+    /* MIDI-дорожка */
+    worm_select_mtrack(0); memset(&W.mpats[0], 0, sizeof W.mpats[0]); to(S_EUCL); setv(P_GLN, 16); setv(P_EUL, 16); setv(P_EUH, 5);
+    row(&W.mpats[0], 16, s); printf("MIDI E(5,16): %s\n", s); CK(!strcmp(s, "x..x..x..x..x..."), "MIDI track: pattern written into its steps");
+    printf(ok ? "EUCLID OK\n" : "EUCLID FAIL\n");
+    return ok ? 0 : 1;
+}

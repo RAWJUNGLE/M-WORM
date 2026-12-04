@@ -189,16 +189,10 @@ void worm_midi_reset_track(int m) { if (m >= 0 && m < NMTRK) mreset(m); }
 static void send_cc(int chan, int cc, int v) { if (cc >= 0 && cc <= 127 && v >= 0) tx(0xB0 | chan, cc, v > 127 ? 127 : v); }
 static void mfire_step(int m, const step_t *s)
 {
-    int16_t *p = W.mt[m].p; step_t eu;
+    const int16_t *p = W.mt[m].p;
     int mt = p[worm_mpos(P_MMT)] != 0;   /* MIDI-мьют глушит звук, но не индикацию: LED мигает тускло */
-    if (p[worm_mpos(P_EUH)] > 0) {   /* EUCLID ставит триггеры сам (см. worm_seq.c): на пульсе играет шаг, даже выключенный; вне пульса — тишина */
-        if (!worm_euclid_gate(p[worm_mpos(P_EUH)], p[worm_mpos(P_EUO)], p[worm_mpos(P_EUL)], p[worm_mpos(P_EUM)], (int)MS[m].et)) return;
-        if (!s->note) {   /* шаг не заполнен: параметры дорожки (NOTE) */
-            memset(&eu, 0, sizeof eu); eu.on = 1; eu.note = (uint8_t)p[worm_mpos(P_NR)]; eu.vel = (uint8_t)p[worm_mpos(P_NV)]; eu.len = (uint8_t)p[worm_mpos(P_NL)];
-            eu.prob = (uint8_t)p[worm_mpos(P_NPR)]; eu.cond = (uint8_t)p[worm_mpos(P_NCD)];
-            eu.rtr = (uint8_t)W.p[P_RTR]; eu.rtl = (uint8_t)W.p[P_RTL]; eu.rtv = (int8_t)W.p[P_RTV]; s = &eu;
-        }
-    } else if (!s->on) return;
+    if (!s->on) return;
+    if (p[worm_mpos(P_EUH)] > 0 && p[worm_mpos(P_EUM)]) return;   /* EUCLID: рисунок записан в шаги; E.MUTE глушит дорожку */
     if ((int)(mrnd() % 127) >= s->prob) return;   /* было «>»: PROB 0 всё равно иногда играл */
     if (!worm_cond_hit(s->cond, (uint32_t)MS[m].loop)) return;
     worm_trig_hit(NTRK + m);   /* MIDI-дорожка тоже мигает своей клавишей мьюта */
