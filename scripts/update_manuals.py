@@ -34,7 +34,7 @@ RU = {
     "nav_new": '<a href="#new">Что нового в 1.5</a><a href="#ui">Экран 1.5</a><a href="#cheat">Шпаргалка</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div></div>',
     "cheat_new": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div>'
-                 '<div class="k"><kbd>PLAY+REC</kbd><span>Live Record (запись налету)</span></div>'
+                 '<div class="k"><kbd>REC 0.4 с</kbd><span>Live Record (запись налету)</span></div>'
                  '<div class="k"><kbd>OP6 · PIT · GLO2</kbd><span>Копировать · вставить · очистить</span></div>'
                  '</div>',
     "new_section": """<section id="new"><header><h2>Что нового в 1.5</h2><span class="tag">1.5</span></header>
@@ -43,7 +43,7 @@ RU = {
 <li><b>Новый интерфейс.</b> Все экраны перерисованы: белая шапка с названием и номером вкладки, рамка с графиком, четыре ручки с дугами, кольцо модуляции и подвал с банком, паттерном, страницами и картой дорожек.</li>
 <li><b>MUTE на HOME + шаг.</b> Mute переехал на шаги: <b>1–6</b> — звуковые T1…T6, <b>13–16</b> — M4…M1. Карта дорожек в подвале показывает выбранную дорожку.</li>
 <li><b>EUCLID пишет в шаги.</b> E.HITS / E.OFS / E.LIMIT сразу перезаписывают рисунок в шаги дорожки — он виден и правится в STEP SEQ. E.MUTE глушит дорожку, пока EUCLID включён.</li>
-<li><b>Live Record.</b> <b>PLAY + REC</b> (или удержание <b>REC</b> ~0.4 с) — играет секвенсор, белые клавиши пишут ноты на лету.</li>
+<li><b>Live Record.</b> Удержите <b>REC</b> ~0.4 с и отпустите — запись начнётся и останется включённой; <b>REC</b> мигает красным. Повторное нажатие <b>REC</b> или <b>PLAY/STOP</b> завершает запись.</li>
 <li><b>Копирование, вставка, очистка.</b> Зажмите шаг, дорожку или паттерн и нажмите <b>OP6</b> (копировать), <b>PIT</b> (вставить) или <b>GLO2</b> (очистить).</li>
 <li><b>TRANSIENT.</b> Шейпер следит за сигналом: подчёркивает атаку и приглушает сустейн, не разгоняя посылы в delay/reverb.</li>
 <li><b>VU-метры AMP OUTPUT.</b> Живые уровни L/R после AMP с удержанием пика.</li>
@@ -66,7 +66,7 @@ RU = {
 <div class="shots"><figure><img src="IMG" alt="02_AMP_tab1" width="240" height="240"><figcaption>AMP: шапка, график, ручки, VU и подвал</figcaption></figure><figure><img src="IMG" alt="00_NOTE_TRIG_tab1" width="240" height="240"><figcaption>NOTE TRIG: шаги, страницы и карта дорожек</figcaption></figure></div>
 </section>
 """,
-    "rec_add": """<p><b>Live Record.</b> Нажмите <kbd>PLAY</kbd> + <kbd>REC</kbd> одновременно или удерживайте <kbd>REC</kbd> около 0.4 с: секвенсор играет, а белые клавиши пишут ноты на лету. На вкладке 3 NOTE TRIG параметр <b>QUANT</b> решает, выравнивать ли записанные ноты по шагу (<code>ON</code>) или сохранять сыгранный сдвиг (<code>OFF</code>).</p>
+    "rec_add": """<p><b>Live Record.</b> Удержите <kbd>REC</kbd> около 0.4 с и отпустите: секвенсор запустится, запись останется включённой, а кнопка <kbd>REC</kbd> будет мигать красным. Белые клавиши пишут ноты на лету. Повторное нажатие <kbd>REC</kbd> или <kbd>PLAY</kbd> (STOP) завершает запись; если вы пришли из STEP SEQ, устройство вернётся в него. На вкладке 3 NOTE TRIG параметр <b>QUANT</b> решает, выравнивать ли записанные ноты по шагу (<code>ON</code>) или сохранять сыгранный сдвиг (<code>OFF</code>).</p>
 <p><b>Копирование шага.</b> В STEP SEQ зажмите шаг и нажмите <kbd>OP6</kbd> (F#4) — копировать, <kbd>PIT</kbd> (G#4) — вставить, <kbd>GLO2</kbd> (A#4) — очистить. Копируется весь шаг: нота, VEL/LEN/PROB/COND, микротайминг, RETRIG, аккорд и p-lock'и.</p>
 <div class="shots"><figure><img src="IMG" alt="BONUS_COPY_STEP" width="240" height="240"><figcaption>COPIED: шаг скопирован</figcaption></figure><figure><img src="IMG" alt="BONUS_PASTE_STEP" width="240" height="240"><figcaption>PASTED: вставлен в другой шаг</figcaption></figure><figure><img src="IMG" alt="BONUS_CLEAR_STEP" width="240" height="240"><figcaption>CLEARED: шаг очищен</figcaption></figure></div>
 """,
@@ -94,7 +94,7 @@ EN = {
     "nav_new": '<a href="#new">What\'s new in 1.5</a><a href="#ui">The 1.5 screen</a><a href="#cheat">Shortcuts</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>YES / NO</span></div></div>',
     "cheat_new": '<kbd>OCT +/−</kbd><span>YES / NO</span></div>'
-                 '<div class="k"><kbd>PLAY+REC</kbd><span>Live Record</span></div>'
+                 '<div class="k"><kbd>REC 0.4 s</kbd><span>Live Record</span></div>'
                  '<div class="k"><kbd>OP6 · PIT · GLO2</kbd><span>Copy · paste · clear</span></div>'
                  '</div>',
     "new_section": """<section id="new"><header><h2>What's new in 1.5</h2><span class="tag">1.5</span></header>
@@ -103,7 +103,7 @@ EN = {
 <li><b>New interface.</b> Every screen is redrawn: a white header with the page name and tab number, a graphic frame, four knobs with arcs, a modulation ring, and a footer with bank, pattern, pages and the track map.</li>
 <li><b>MUTE on HOME + step.</b> Mute moved to the steps: <b>1–6</b> for audio tracks T1…T6, <b>13–16</b> for M4…M1. The track map in the footer shows the selected track.</li>
 <li><b>EUCLID writes into the steps.</b> E.HITS / E.OFS / E.LIMIT immediately rewrite the track's steps, so the figure is visible and editable in STEP SEQ. E.MUTE gates the track while EUCLID is on.</li>
-<li><b>Live Record.</b> <b>PLAY + REC</b> (or holding <b>REC</b> for ~0.4 s) starts the sequencer and lets the white keys record notes live.</li>
+<li><b>Live Record.</b> Hold <b>REC</b> for ~0.4 s and release — recording starts and stays on; <b>REC</b> blinks red. Press <b>REC</b> again or <b>PLAY/STOP</b> to end it.</li>
 <li><b>Copy, paste, clear.</b> Hold a step, a track or a pattern and press <b>OP6</b> (copy), <b>PIT</b> (paste) or <b>GLO2</b> (clear).</li>
 <li><b>TRANSIENT.</b> The shaper follows the signal: it emphasises the attack and ducks the sustain without pushing the delay/reverb sends.</li>
 <li><b>AMP OUTPUT VU meters.</b> Live L/R levels after AMP with peak hold.</li>
@@ -126,7 +126,7 @@ EN = {
 <div class="shots"><figure><img src="IMG" alt="02_AMP_tab1" width="240" height="240"><figcaption>AMP: header, graphic, knobs, VU and footer</figcaption></figure><figure><img src="IMG" alt="00_NOTE_TRIG_tab1" width="240" height="240"><figcaption>NOTE TRIG: steps, pages and track map</figcaption></figure></div>
 </section>
 """,
-    "rec_add": """<p><b>Live Record.</b> Press <kbd>PLAY</kbd> + <kbd>REC</kbd> together, or hold <kbd>REC</kbd> for about 0.4 s: the sequencer runs and the white keys record notes live. On NOTE TRIG tab 3, <b>QUANT</b> decides whether recorded notes snap to the step (<code>ON</code>) or keep the played offset (<code>OFF</code>).</p>
+    "rec_add": """<p><b>Live Record.</b> Hold <kbd>REC</kbd> for about 0.4 s and release: the sequencer starts, recording stays on, and the <kbd>REC</kbd> button blinks red. The white keys record notes live. Press <kbd>REC</kbd> again or <kbd>PLAY</kbd> (STOP) to end recording; if you came from STEP SEQ, the device returns to it. On NOTE TRIG tab 3, <b>QUANT</b> decides whether recorded notes snap to the step (<code>ON</code>) or keep the played offset (<code>OFF</code>).</p>
 <p><b>Copying a step.</b> In STEP SEQ hold a step and press <kbd>OP6</kbd> (F#4) to copy, <kbd>PIT</kbd> (G#4) to paste, <kbd>GLO2</kbd> (A#4) to clear. The whole step is copied: note, VEL/LEN/PROB/COND, microtiming, RETRIG, chord and p-locks.</p>
 <div class="shots"><figure><img src="IMG" alt="BONUS_COPY_STEP" width="240" height="240"><figcaption>COPIED: step copied</figcaption></figure><figure><img src="IMG" alt="BONUS_PASTE_STEP" width="240" height="240"><figcaption>PASTED: inserted into another step</figcaption></figure><figure><img src="IMG" alt="BONUS_CLEAR_STEP" width="240" height="240"><figcaption>CLEARED: step cleared</figcaption></figure></div>
 """,

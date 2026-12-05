@@ -22,7 +22,7 @@
   уровни каналов, индикация run.
 - [x] **MIDI IN** — `plat_midi_in` в app.c: ноты с USB/TRS/BLE играют синтезатор
   (note on/off -> `worm_live_on`/`worm_live_off`).
-- [x] **Automation (запись вращения ручек на лету)** — PLAY+REC = Live Record:
+- [x] **Automation (запись вращения ручек на лету)** — удержание REC ~0.4 с = Live Record:
   наигрывание клавишами пишется в текущий шаг секвенсора, а вращение ручек
   (OSC/AMP/SEND/FLT/LFO/ENV/TRANSIENT) записывается как кривая automation
   (`W.tr[t].aut[]`, до 64 точек на трек) с линейной интерполяцией между точками.

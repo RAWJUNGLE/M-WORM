@@ -5,9 +5,10 @@
 [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
 **Version 1.5** (4 December 2026) — new interface, six-track track map, mutes on `HOME + step`,
-Euclidean figures written into the steps, live recording, copy/paste/clear for steps, tracks and
-patterns, TRANSIENT shaper and animated AMP output VU meters. Sound, banks and presets stay
-compatible with 1.4; the firmware identity is still `FM-1_239300`.
+Euclidean figures written into the steps, latching live recording with a blinking REC,
+copy/paste/clear for steps, tracks and patterns, TRANSIENT shaper and animated AMP output VU
+meters. Sound, banks and presets stay compatible with 1.4; the firmware identity is still
+`FM-1_239300`.
 
 ---
 

@@ -44,11 +44,12 @@ int main(void)
     hold_do(ks3, KEY_PIT); CK(s3->on && s3->note == 61 && s3->vel == 77 && s3->mt == 5, "step pasted");
     hold_do(ks0, KEY_GLO2); CK(!s0->on && !s0->note, "step cleared");
     worm_ui_button(REC, 1); worm_ui_now += 50; tick(); worm_ui_button(REC, 0); CK(!U.rec, "REC tap closes STEP SEQ");
-    /* REC удержание: запись на лету, отпускание — стоп записи и выход из авто-REC */
+    /* REC удержание: запись на лету защёлкивается после отпускания, повторное нажатие — стоп */
     static int16_t ob[128];
     worm_ui_button(REC, 1); for (int i = 0; i < 30; i++) { worm_ui_now += 20; tick(); worm_render(ob, 64); }
     CK(U.live && W.run, "REC hold starts live recording");
-    worm_ui_button(REC, 0); CK(!U.live && !U.rec, "REC release ends live recording");
+    worm_ui_button(REC, 0); CK(U.live && U.rec, "REC release keeps live recording latched");
+    worm_ui_button(REC, 1); worm_ui_button(REC, 0); CK(!U.live && !U.rec, "second REC tap ends live recording");
     worm_stop(); worm_render(ob, 64);
 
     /* паттерн: A01 (с данными) -> A05, очистка A05 */

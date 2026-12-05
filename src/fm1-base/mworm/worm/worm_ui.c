@@ -16,7 +16,7 @@ int worm_lim_db = 0;   /* сжатие лимитера мастера, дБ (ap
 int worm_cpu_pct = 0; int worm_xruns = 0;   /* загрузка аудио-рендера (% бюджета блока) и число xruns: заполняет app.c, показывает экран BPM */
 static int drum_trk(void){return !W.mid&&worm_drum_algo(W.p[P_OA]);}   /* FM-DRUM / MD: у дорожки нет фильтров — OP4 (FILTER) недоступна */
 static uint8_t proj_pend;   /* настройки GLO, которые хранятся в проекте: во время игры пишем во флеш после STOP (стирание сектора останавливает аудио) */
-static int ui_chold=-1,ui_chold_i=-1,ui_phold=-1,ui_pact,ui_rec_live,ui_rec_auto;static uint32_t ui_rec_t0;   /* удержанный канал (SEL) / паттерн (выбор); REC: удержание = запись на лету */
+static int ui_chold=-1,ui_chold_i=-1,ui_phold=-1,ui_pact,ui_rec_live,ui_rec_auto,ui_rec_arm;static uint32_t ui_rec_t0;   /* удержанный канал (SEL) / паттерн (выбор); REC: удержание = запись на лету (защёлкивается по отпусканию) */
 #define KEY_OP6 13    /* F#4 (нота 66): OP6 — копировать */
 #define KEY_PIT 15    /* G#4 (нота 68): PIT — вставить */
 #define KEY_GLO2 17   /* A#4 (нота 70): GLO (второй, на клавиатуре) — очистить */
@@ -806,8 +806,8 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     }
     pat_apply_due();
     if ((U.scr == S_FLT || U.scr == S_ENV) && drum_trk()) { to(S_NOTE); worm_full_redraw = 1; }   /* ударные: FILTER и ENV закрыты */   /* дорожка стала ударной (паттерн, пресет, смена дорожки): FILTER закрыт */
-    if (ui_rec_t0 && !ui_rec_live && !lm_on && (worm_ui_now + 1u - ui_rec_t0) > REC_HOLD_MS) {   /* REC удержан: запись на лету */
-        ui_rec_live = 1; ui_rec_auto = !U.rec; U.live = 1; if (!U.rec) { U.rec = 1; worm_cursor_run(1); }
+    if (ui_rec_t0 && !ui_rec_live && !lm_on && (worm_ui_now + 1u - ui_rec_t0) > REC_HOLD_MS) {   /* REC удержан: защёлкнуть запись на лету */
+        ui_rec_live = 1; ui_rec_arm = 1; ui_rec_auto = !U.rec; U.live = 1; if (!U.rec) { U.rec = 1; worm_cursor_run(1); }
         if (!W.run) { U.sel = -1; worm_play(); } worm_full_redraw = 1; }
     if (proj_pend && !W.run) { proj_pend = 0; worm_store_proj_save(); }   /* отложенная запись настроек GLO (COLOR / PAGE DUP) */
     if (lm_on) { lm_tick(); if (worm_lm_dirty && !W.run) worm_store_lm_save(); }
@@ -815,7 +815,8 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     if (U.scr == S_PRE && (worm_ui_now - U.pre_t0) > PRE_MS) { U.scr = U.pre_prev; U.tab = U.pre_tab; U.pre_step = 0; worm_full_redraw = 1; }   /* 2 с после последнего кручения -> назад на последнее меню (вкладку сохраняем) */
     if ((U.scr == S_PTN || U.scr == S_BANK) && (worm_ui_now - U.pick_t0) > PICK_MS) { to(U.pick_prev); worm_full_redraw = 1; }   /* 10 с без выбора -> назад на последнее меню */
     /* кнопки в plat-битах (B_*): B_PLAY=10, B_REC=11, B_OCTDN=12, B_OCTUP=13 */
-    if (U.rec) b |= 1u << 11;                          /* REC активен */
+    if (ui_rec_live) { if ((worm_ui_now / 250u) & 1u) b |= 1u << 11; }   /* идёт запись на лету: REC мигает */
+    else if (U.rec) b |= 1u << 11;                     /* REC активен */
     if (W.run) b |= 1u << 10;                          /* PLAY */
     if (U.confirm) {
         /* диалог ДА/НЕТ: OCT+ (ДА) дышит, OCT- (НЕТ) просто горит */
@@ -828,7 +829,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     /* кнопки меню: FX SEL ENV LFO EDIT GLO SAVE ARP SEQ REC — тускло всегда,
      * ярко только активная (в её меню). HOME — максимальная подсветка (всегда ярко). */
     b |= 1u << 6;                                      /* HOME (SHIFT) всегда ярко */
-    db |= 1u << 11;                                    /* REC тускло (ярко — выше, при U.rec) */
+    if (!ui_rec_live) db |= 1u << 11;                  /* REC тускло (ярко — выше; при записи мигает) */
     {
         static const uint8_t menu_btn[9] = {0,1,2,3,4,5,7,8,9};  /* B_FX..B_SEQ без HOME(6) */
         int active = -1;   /* id кнопки (plat.h): FX0 SEL1 ENV2 LFO3 EDIT4 GLO5 SAVE7 ARP8 SEQ9 */
@@ -928,7 +929,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     if (!lm_on && drum_trk()) { b &= ~(1u << 2); db &= ~(1u << 2); bb &= ~(1u << 2); }   /* ударные: ENV (id 2) не горит; EDIT (id 4) остаётся доступен */
     *btns = b; *keys = k; *dim_btns = db; *dim_keys = dk; *breath_btns = bb; *breath_keys = bk;
 }
-void worm_ui_init(void){ui_chold=ui_chold_i=ui_phold=-1;ui_pact=ui_rec_live=ui_rec_auto=0;ui_rec_t0=0;lm_on=0;lm_chan=0;lm_pend=-1;worm_lm_defaults(&worm_lm_bank);worm_lm_own=0;memset(&U,0,sizeof U);U.sel=-1;U.hold=-1;U.hold_k=-1;U.sav_yes=1;U.scr=S_NOTE;U.hold_op_t=-1;memset(U.lv,-1,sizeof U.lv);for(int k=0;k<4;k++)enc_rate_reset(k);}
+void worm_ui_init(void){ui_chold=ui_chold_i=ui_phold=-1;ui_pact=ui_rec_live=ui_rec_auto=ui_rec_arm=0;ui_rec_t0=0;lm_on=0;lm_chan=0;lm_pend=-1;worm_lm_defaults(&worm_lm_bank);worm_lm_own=0;memset(&U,0,sizeof U);U.sel=-1;U.hold=-1;U.hold_k=-1;U.sav_yes=1;U.scr=S_NOTE;U.hold_op_t=-1;memset(U.lv,-1,sizeof U.lv);for(int k=0;k<4;k++)enc_rate_reset(k);}
 /* --- ускорение K1..K4 на «точечных» параметрах --------------------------
  * Математика скорости из старых сборок (klast/krate): деления/сек, быстрый
  * разгон и плавный спад. Применяем только к спискам из enc_discrete(), чтобы
@@ -1034,8 +1035,16 @@ static void op_menu(int j){if(j==3&&drum_trk())return;static const int S[4]={S_N
 static void seq_enter(void){U.rec=1;U.live=0;U.sel=-1;U.tc=0;to(S_NOTE);
  if(W.run)W.cur_run=1;            /* проигрывание идёт: просто включить бегунок, не сбрасывать позицию */
  else worm_cursor_run(1);}        /* STEP SEQUENCER: бегунок бегает, звука нет */
-static void seq_exit(void){U.rec=0;U.live=0;U.tc=0;U.sel=-1;U.hold=-1;U.lk=0;worm_cursor_run(0);}  /* выходим из REC, но PLAY/STOP (W.run) не трогаем */
+static void seq_exit(void){U.rec=0;U.live=0;U.tc=0;U.sel=-1;U.hold=-1;U.lk=0;ui_rec_live=0;ui_rec_auto=0;ui_rec_arm=0;ui_rec_t0=0;worm_cursor_run(0);}  /* выходим из REC, но PLAY/STOP (W.run) не трогаем */
 static void seq_toggle(void){if(U.rec)seq_exit();else seq_enter();}
+/* остановить запись на лету: вернуться в STEP SEQ, если пришли из него, иначе выйти из REC (игра продолжается) */
+static void rec_live_stop(void){
+    const int was=ui_rec_live,auto_=ui_rec_auto;
+    ui_rec_live=0;ui_rec_arm=0;ui_rec_t0=0;
+    if(U.live){U.live=0;rel_live();}
+    if(auto_){ui_rec_auto=0;seq_exit();}
+    if(was)worm_full_redraw=1;
+}
 
 /* индекс зажатого триггера в STEP SEQUENCER (U.hold); -1 если не зажат или REC выключен */
 static int trig_idx(void){if(U.live&&W.run&&W.cur>=0)return -1;
@@ -1122,9 +1131,9 @@ void worm_ui_button(int b,int dn){
   return; }
  if(b==6&&!dn){int t=U.edit_hold_t;U.edit_hold_t=0;if(t&&!U.edit_used&&!U.edit_long)open_pick(S_PTN);U.edit_long=0;return;}   /* короткое нажатие EDIT (< 2 с) -> выбор паттерна */
  if(b==3&&!dn){U.sel_k=0;return;}   /* SEL больше не нужно держать: VOICES остаётся открытым до следующего нажатия */
- if(!dn&&b==13){const int was=ui_rec_live,t=ui_rec_t0!=0;ui_rec_t0=0;ui_rec_live=0;
-  if(was){U.live=0;rel_live();if(ui_rec_auto){ui_rec_auto=0;seq_toggle();}worm_full_redraw=1;}   /* отпустили REC: запись на лету закончилась, воспроизведение идёт дальше */
-  else if(t&&!lm_on)seq_toggle();                                                                  /* короткое нажатие: STEP SEQUENCER вход/выход */
+ if(!dn&&b==13){const int t=ui_rec_t0!=0;ui_rec_t0=0;
+  if(ui_rec_live){if(ui_rec_arm)ui_rec_arm=0;else if(t)rec_live_stop();}   /* удержание только что защёлкнулось — запись продолжается после отпускания; повторное нажатие — стоп */
+  else if(t&&!lm_on)seq_toggle();                                          /* короткое нажатие: STEP SEQUENCER вход/выход */
   return;}
  if(b==9&&!dn){int lng=U.save_long;U.save_t0=0;U.save_long=0;   /* отпускание SAVE: короткое нажатие -> диалог (раньше эта ветка стояла ПОСЛЕ return для отпускания и не выполнялась никогда) */
   if(!lng){if(U.scr!=S_SAV&&U.scr!=S_ALG)U.prev=U.scr;U.sav_bank=U.save_bank;to(S_SAV);U.confirm=U.save_bank?6:2;}
@@ -1133,11 +1142,12 @@ void worm_ui_button(int b,int dn){
  switch(b){
   case 12: /* PLAY/STOP — работает одинаково в любом режиме; HOME+PLAY — меню BPM */
    if(U.hb&(1u<<8)){if(lm_on&&U.scr==S_MET)to(S_LIVE);else to(S_MET);break;}
-   if(W.run){U.live=0;ui_rec_live=0;worm_stop();}          /* STOP: выйти из Live Record (иначе белые клавиши продолжают писать ноты) */
+   if(W.run){rec_live_stop();worm_stop();}          /* STOP: выйти из Live Record (иначе белые клавиши продолжают писать ноты) */
    else{U.sel=-1;worm_play();}           /* PLAY запускает воспроизведение */
    break;
-  case 13: /* REC: короткое нажатие — STEP SEQUENCER (по отпусканию); удержание > 0.4 с — запись на лету, пока кнопка зажата */
-   ui_rec_t0=worm_ui_now+1u;ui_rec_live=0;
+  case 13: /* REC: короткое нажатие — STEP SEQUENCER (по отпусканию); удержание > 0.4 с — запись на лету, остаётся после отпускания */
+   if(ui_rec_live){ui_rec_t0=worm_ui_now+1u;ui_rec_arm=0;}   /* повторное нажатие во время записи: стоп по отпусканию */
+   else{ui_rec_t0=worm_ui_now+1u;ui_rec_live=0;ui_rec_arm=0;}
    break;
   case 11: /* SEQ — настройка секвенсора; SEQ при зажатом HOME — EUCLID */
    if(U.hb&(1u<<8))to(S_EUCL);else to(S_SPG);
