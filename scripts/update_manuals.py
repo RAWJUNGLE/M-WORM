@@ -209,8 +209,8 @@ def apply(path: Path, text: dict) -> None:
         html = html.replace('<div class="row">',
                             f'<p class="ver">{text["ver"]}</p><div class="row">', 1)
 
-    # Navigation and CSS.
-    if text["nav_old"] in html:
+    # Navigation and CSS (idempotent: add the 1.5 links only once).
+    if 'href="#new"' not in html and text["nav_old"] in html:
         html = html.replace(text["nav_old"], text["nav_new"], 1)
     if ".ver{" not in html:
         html = html.replace("</style>", CSS_EXTRA + "</style>", 1)
