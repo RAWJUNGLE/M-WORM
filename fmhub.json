@@ -1,5 +1,5 @@
 {
-  "what": "M-WORM 1.5 is an open-source six-track groovebox for the FM-1: new UI with track map, mutes on HOME+step, Euclidean figures written into the steps, live recording, copy/paste/clear for steps, tracks and patterns, TRANSIENT shaper, animated AMP VU meters, 128 steps per pattern, 8 banks of 16 patterns, VA, wavetable, FM and two drum engines (FM-DRUM, MD), filters, amps with ADSR, four LFOs, live mode and FX. Drum tracks are one-shot and skip the filters.",
+  "what": "M-WORM 1.5 is an open-source six-track FM-1 groovebox: new UI with track map, mutes on HOME+step, Euclid in the steps, live record, copy/paste/clear, TRANSIENT, AMP VU meters, 128 steps, 8x16 patterns, VA/WT/FM and two drum engines, filters, four LFOs and FX. Drums are one-shot and skip filters.",
   "author": "RAWJUNGLE",
   "kinds": ["groove"],
   "cheat": "https://rawjungle.github.io/M-WORM/MANUAL_EN.html",
