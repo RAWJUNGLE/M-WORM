@@ -19,34 +19,98 @@ static void shot(const char *name){
     fprintf(f, "P5\n240 240\n255\n"); for (int i = 0; i < LCD_W * LCD_H; i++) fputc(fb[i] * 17, f); fclose(f);
 }
 static void sc(int s, int t){U.scr = s; U.tab = t;}
+/* несколько блоков синтеза: оживляет VU-метры экрана AMP (worm_synth_vu) */
+static void pump_audio(int trk, int note){int16_t out[128];worm_synth_note_on_v(W.p,note,110,-1,trk,1,-1);for(int i=0;i<10;i++)worm_synth_render(out,64);}
 int main(void)
 {
     memset(nor, 0xFF, sizeof nor); worm_init(); worm_ui_init();
     static const int on[] = {0, 3, 4, 8, 10, 12, 15};
     for (int t = 0; t < NTRK; t++) for (unsigned k = 0; k < sizeof on / sizeof on[0]; k++) { step_t *s = &W.pats[t].s[on[k] + (t & 1)]; s->on = 1; s->note = 48 + k * 3; s->vel = 60 + k * 9; }
     W.pats[0].s[4].mt = -10; W.pats[0].s[11].on = 1; W.pats[0].s[11].mt = 12; W.pats[0].s[11].vel = 100;
+    W.bpm = 132.f; W.bank = 0; W.slot = 0;
     worm_select_track(0); worm_trk_sync();
-    sc(S_NOTE, 0); shot("01_note_trig_1"); sc(S_NOTE, 1); shot("02_note_trig_2"); sc(S_NOTE, 2); shot("03_note_trig_3");
-    sc(S_NOTE, 0); U.tc = 1; W.p[P_RTR] = 4; shot("04_note_trig_edit"); U.tc = 0;
-    W.p[P_OW] = 2; sc(S_OSC, 0); shot("05_osc1_va_1"); sc(S_OSC, 1); shot("06_osc1_va_2"); sc(S_OSC, 2); shot("07_osc2_va");
-    W.p[P_OA] = ALGO_WT; W.p[P_OW] = WAVE_MAIN0; W.p[P_OP] = 50; sc(S_OSC, 0); shot("08_osc_wt");
-    W.p[P_OA] = ALGO_FM; worm_fm_defaults(W.p); for (int t = 0; t < 7; t++) { char nm[32]; sc(S_OSC, t); sprintf(nm, "09_fm_%d", t + 1); shot(nm); }
-    W.p[P_OA] = ALGO_FD; worm_drum_defaults(ALGO_FD, W.p); sc(S_OSC, 0); shot("09_fmdrum");
-    W.p[P_OA] = ALGO_VA; worm_fm_restore(W.p); W.p[P_OW] = 2;
-    W.p[P_ADS] = 1; W.p[P_ADR] = 80; W.p[P_ADW] = 90; sc(S_AMP, 0); shot("14_amp"); sc(S_AMP, 1); W.p[P_SDL] = 45; W.p[P_SRV] = 80; W.p[P_SCH] = 20; shot("15_amp_send");
-    W.p[P_TRN] = 60; sc(S_AMP, 2); shot("16_amp_trans");
-    sc(S_FLT, 0); W.p[P_F1C + 2] = 1; W.p[P_F1C] = 70; W.p[P_F1C + 1] = 60; shot("17_flt1"); sc(S_FLT, 1); shot("18_flt2"); sc(S_FLT, 2); shot("19_flt_env");
-    sc(S_LFO, 0); shot("20_lfo"); U.env = 0; sc(S_ENV, 0); shot("21_env_osc1"); U.env = 2; sc(S_ENV, 0); shot("22_env_free"); U.env = 0;
-    sc(S_FX, 0); shot("23_fx_delay"); sc(S_FX, 1); shot("24_fx_reverb"); sc(S_FX, 2); shot("25_fx_chorus");
-    sc(S_BANK, 0); shot("26_pattern_bank"); sc(S_PTN, 0); shot("27_pattern"); sc(S_SPG, 0); U.sel = 4; U.hold = 4; shot("28_seq_page"); U.hold = -1;
-    sc(S_GRID, 0); shot("29_grid_edit"); sc(S_PLAY, 0); shot("30_seq_playback"); sc(S_MT, 0); U.mt_i = 4; shot("31_microtiming");
-    sc(S_SCL, 0); shot("32_scale"); sc(S_MET, 0); shot("33_bpm_click"); sc(S_VOX, 0); shot("34_tracks"); sc(S_PRE, 0); U.pshow = 4; shot("35_presets");
-    sc(S_ALG, 0); shot("36_algorithm"); sc(S_SAV, 0); U.sav_yes = 1; shot("37_save"); sc(S_ARP, 0); W.p[P_ARM] = 3; W.p[P_ARO] = 2; shot("38_arp");
-    sc(S_EUCL, 0); W.p[P_EUH] = 5; W.p[P_EUL] = 16; shot("39_euclid"); sc(S_LIVE, 0); shot("40_live");
-    for (int t = 0; t < 6; t++) { char nm[32]; sc(S_SET, t); sprintf(nm, "41_set_%d", t + 1); shot(nm); }
-    sc(S_GRIDSZ, 0); W.tr[1].len = 12; W.tr[3].len = 10; W.tr[4].len = 32; shot("46_grid_size");
-    sc(S_NOTE, 0); U.msg_k = MK_COPY; U.msg_n = 0; U.msg = 10; shot("48_msg_copy");
-    worm_select_mtrack(0); sc(S_MID, 0); shot("45_midi_out");
+
+    /* NOTE TRIG: 3 вкладки, окно TRIG (EDIT) и обзор микротайминга */
+    sc(S_NOTE, 0); shot("00_NOTE_TRIG_tab1");
+    U.tc = 1; W.p[P_RTR] = 4; W.p[P_RTV] = 22; sc(S_NOTE, 0); shot("04_note_trig_edit"); U.tc = 0;
+    sc(S_NOTE, 1); shot("00_NOTE_TRIG_tab2"); sc(S_NOTE, 2); shot("01_note_trig_3");
+    U.rec = 1; U.mt_home = 1; U.hb |= (1u << 8); sc(S_NOTE, 0); shot("BONUS_MICROTIMING_OVERVIEW"); U.mt_home = 0; U.hb &= ~(1u << 8); U.rec = 0;
+
+    /* OSC: VA 4 страницы, Wavetable, FM, FM-DRUM / MD по 3 страницы, ALGORITHM */
+    W.p[P_OA] = ALGO_VA; W.p[P_OW] = 2; for (int t = 0; t < 4; t++) { char nm[32]; sc(S_OSC, t); sprintf(nm, "01_OSC_tab%d", t + 1); shot(nm); }
+    W.p[P_OA] = ALGO_WT; W.p[P_OW] = WAVE_MAIN0; W.p[P_OP] = 50; sc(S_OSC, 0); shot("01_OSC_WT_tab1");
+    W.p[P_OA] = ALGO_FM; worm_fm_defaults(W.p); for (int t = 0; t < 7; t++) { char nm[32]; sc(S_OSC, t); sprintf(nm, "09_FM_tab%d", t + 1); shot(nm); }
+    W.p[P_OA] = ALGO_FD; W.p[P_OW] = 0; worm_drum_defaults(ALGO_FD, W.p); for (int t = 0; t < 3; t++) { char nm[40]; sc(S_OSC, t); sprintf(nm, "01_OSC_FMDRUM_tab%d", t + 1); shot(nm); }
+    W.p[P_OA] = ALGO_MD; W.p[P_OW] = 0; worm_drum_defaults(ALGO_MD, W.p); for (int t = 0; t < 3; t++) { char nm[40]; sc(S_OSC, t); sprintf(nm, "01_OSC_MD_tab%d", t + 1); shot(nm); }
+    W.p[P_OA] = ALGO_VA; sc(S_ALG, 0); shot("17_ALGORITHM_tab1");
+    W.p[P_OA] = ALGO_VA; W.p[P_OW] = 2;
+
+    /* AMP: VU с живым сигналом, SEND, TRANSIENT */
+    W.p[P_ADS] = 1; W.p[P_ADR] = 80; W.p[P_ADW] = 90; W.p[P_AVOL] = 100;
+    sc(S_AMP, 0); pump_audio(0, 52); shot("02_AMP_tab1");
+    W.p[P_SDL] = 45; W.p[P_SRV] = 80; W.p[P_SCH] = 20; sc(S_AMP, 1); shot("02_AMP_tab2");
+    W.p[P_TRN] = 70; sc(S_AMP, 2); shot("02_AMP_tab3");
+
+    /* FLT 4 страницы, ENV 3 страницы, LFO 4 страницы */
+    W.p[P_F1C] = 70; W.p[P_F1C + 1] = 60; W.p[P_F1C + 2] = 1; sc(S_FLT, 0); shot("03_FLT_tab1");
+    W.p[P_F2C] = 95; W.p[P_F2C + 2] = 1; sc(S_FLT, 1); shot("03_FLT_tab2");
+    sc(S_FLT, 2); shot("03_FLT_tab3"); sc(S_FLT, 3); shot("03_FLT_tab4");
+    U.env = 0; sc(S_ENV, 0); shot("05_ENV_tab1"); U.env = 1; sc(S_ENV, 0); shot("05_ENV_tab2"); U.env = 2; sc(S_ENV, 0); shot("05_ENV_tab3"); U.env = 0;
+    for (int l = 0; l < NLFO; l++) { char nm[32]; U.lfo = l; W.p[P_L0D + l * 9 + 3] = l; W.p[P_L0D + l * 9 + 1] = 20 + l * 12; W.p[P_L0D + l * 9 + 2] = 30 + l * 15; sc(S_LFO, l); sprintf(nm, "04_LFO_tab%d", l + 1); shot(nm); }
+    U.lfo = 0;
+
+    /* FX */
+    sc(S_FX, 0); shot("06_FX_tab1"); sc(S_FX, 1); shot("06_FX_tab2"); sc(S_FX, 2); shot("06_FX_tab3");
+
+    /* Паттерны и SEQ */
+    sc(S_BANK, 0); shot("07_PATTERN_BANK_tab1"); sc(S_PTN, 0); shot("08_PATTERN_tab1");
+    sc(S_SPG, 0); U.sel = 4; U.hold = 4; shot("09_SEQ_PAGE_tab1"); U.hold = -1;
+    sc(S_GRID, 0); U.sel = 4; shot("10_GRID_EDIT_tab1");
+    W.run = 1; W.cur = 5; sc(S_PLAY, 0); shot("11_SEQ_PLAYBACK_tab1"); W.run = 0; W.cur = -1;
+    U.mt_i = 4; sc(S_MT, 0); shot("12_MICROTIMING_tab1");
+    sc(S_SCL, 0); shot("13_SCALE_tab1");
+    sc(S_MET, 0); shot("14_BPM_CLICK_tab1");
+
+    /* TRACKS: 6 звуковых + 4 MIDI, выбранная дорожка и два мьюта */
+    worm_trk_mute(1, 1); worm_trk_mute(3, 1); worm_mtrk_mute(0, 1);
+    sc(S_VOX, 0); U.chan = 0; shot("15_TRACKS_tab1"); shot("BONUS_MUTE_TRACKS");
+    worm_trk_mute(1, 0); worm_trk_mute(3, 0); worm_mtrk_mute(0, 0);
+
+    sc(S_PRE, 0); U.pshow = 4; shot("16_PRESETS_tab1");
+    sc(S_SAV, 0); U.sav_bank = 0; U.sav_yes = 1; shot("BONUS_SAVE_PATTERN_YES");
+    U.sav_bank = 1; U.sav_yes = 0; shot("BONUS_SAVE_BANK_NO");
+    U.sav_bank = 0; U.sav_yes = 1;
+
+    /* ARP, EUCLID (рисунок уже записан в шаги), LIVE */
+    sc(S_ARP, 0); W.p[P_ARM] = 3; W.p[P_ARO] = 2; shot("19_ARPEGGIO_tab1"); sc(S_ARP, 1); shot("19_ARPEGGIO_tab2");
+    W.p[P_EUH] = 5; W.p[P_EUO] = 0; W.p[P_EUL] = 16; W.p[P_EUM] = 0; worm_euclid_write(PT(), W.p[P_GLN], 5, 0, 16);
+    sc(S_EUCL, 0); shot("20_EUCLID_tab1");
+    lm_on = 1; W.run = 1; W.cur = 2; sc(S_LIVE, 0); shot("21_LIVE_tab1"); lm_on = 0; W.run = 0; W.cur = -1;
+
+    /* Настройки: 6 вкладок, 4 цветовые схемы (цвет добавляется при конвертации PGM -> PNG) */
+    for (int t = 0; t < 4; t++) { char nm[32]; sc(S_SET, t); sprintf(nm, "22_SETTINGS_tab%d", t + 1); shot(nm); }
+    W.theme = 0; sc(S_SET, 4); shot("22_SETTINGS_tab5_COLOR_DG1");
+    W.theme = 1; sc(S_SET, 4); shot("22_SETTINGS_tab5_COLOR_DG2");
+    W.theme = 2; sc(S_SET, 4); shot("22_SETTINGS_tab5_COLOR_MD");
+    W.theme = 3; sc(S_SET, 4); shot("22_SETTINGS_tab5_COLOR_MM");
+    W.theme = 0;
+    sc(S_SET, 5); shot("22_SETTINGS_tab6_SEQ");
+
+    /* GRID SIZE */
+    W.tr[1].len = 12; W.tr[3].len = 10; W.tr[4].len = 32; sc(S_GRIDSZ, 0); shot("26_GRID_SIZE_tab1");
+    W.tr[1].len = 16; W.tr[3].len = 16; W.tr[4].len = 16;
+
+    /* COPY / PASTE / CLEAR: удержан шаг в STEP SEQ, всплывающее окно */
+    U.rec = 1; U.tab = 0; U.sel = 4; U.hold = 4; U.lk = 1; sc(S_NOTE, 0);
+    U.msg_k = MK_COPY; U.msg_n = 2004; U.msg = 60; shot("BONUS_COPY_STEP");
+    U.msg_k = MK_PASTE; U.msg_n = 2011; U.msg = 60; shot("BONUS_PASTE_STEP");
+    U.msg_k = MK_CLR; U.msg_n = 2004; U.msg = 60; shot("BONUS_CLEAR_STEP");
+    U.msg = 0; U.rec = 0; U.hold = -1; U.lk = 0;
+
+    /* MIDI-дорожка: MIDI OUT и CC */
+    worm_select_mtrack(0); sc(S_MID, 0); shot("23_MIDI_tab1"); sc(S_MID, 1); shot("23_MIDI_tab2");
+    sc(S_MCC, 0); shot("24_CC_tab1"); sc(S_MCC, 1); shot("24_CC_tab2");
+
     printf("%d screens\n", n);
     printf(ok ? "UI SHOTS OK\n" : "UI SHOTS FAIL\n");
     return ok ? 0 : 1;
