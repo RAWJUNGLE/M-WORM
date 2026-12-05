@@ -26,8 +26,11 @@ THEMES = {
 
 
 def theme_for(name: str) -> str:
+    # Only the COLOR screenshots carry a theme suffix (…_COLOR_MD). Match the
+    # suffix, not any substring: a drum engine screen is called 01_OSC_MD_tab1
+    # and must stay on the default DG1 palette.
     for key in ("DG1", "DG2", "MD", "MM"):
-        if key in name:
+        if name.endswith("_" + key):
             return key
     return "DG1"
 
