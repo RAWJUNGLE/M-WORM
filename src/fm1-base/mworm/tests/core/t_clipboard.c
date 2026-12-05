@@ -40,6 +40,13 @@ int main(void)
     step_t *s0 = &W.pats[0].s[0], *s3 = &W.pats[0].s[3];
     memset(s0, 0, sizeof *s0); memset(s3, 0, sizeof *s3); s0->on = 1; s0->note = 61; s0->vel = 77; s0->mt = 5;
     const int ks0 = keyof(0), ks3 = keyof(3);
+    /* подсказки COPY/CLEAR: короткий тап по шагу не мигает, удержание — показывает */
+    {uint32_t b,k,db,dk,bb,bk;
+     press(ks3); tick(); worm_ui_lights(&b,&k,&db,&dk,&bb,&bk);
+     CK(!(k & (1u << KEY_OP6)) && (dk & (1u << KEY_OP6)), "copy hint stays dim on a short step tap");
+     worm_ui_now += 401; tick(); worm_ui_lights(&b,&k,&db,&dk,&bb,&bk);
+     CK((k & (1u << KEY_OP6)) && (k & (1u << KEY_GLO2)), "copy/clear hints light after holding a step");
+     rel(ks3); memset(s3, 0, sizeof *s3);}
     hold_do(ks0, KEY_OP6); CK(s0->on, "copy does not toggle the held step");
     hold_do(ks3, KEY_PIT); CK(s3->on && s3->note == 61 && s3->vel == 77 && s3->mt == 5, "step pasted");
     hold_do(ks0, KEY_GLO2); CK(!s0->on && !s0->note, "step cleared");

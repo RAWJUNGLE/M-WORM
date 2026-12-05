@@ -21,8 +21,9 @@ static int ui_chold=-1,ui_chold_i=-1,ui_phold=-1,ui_pact,ui_rec_live,ui_rec_auto
 #define KEY_PIT 15    /* G#4 (нота 68): PIT — вставить */
 #define KEY_GLO2 17   /* A#4 (нота 70): GLO (второй, на клавиатуре) — очистить */
 #define REC_HOLD_MS 400u
+#define CLIP_HINT_MS 400u   /* зажатый шаг: подсказки OP6/PIT/GLO2 появляются после удержания */
 static int col_old;   /* схема до предпросмотра в GLO > COLOR */
-static struct { int scr,tab,env,sel,hold,hold_k,lk,rec,oct,pre,sav_yes,sav_bank,save_long,save_bank,prev,lfo,chan,msg,live,hold_op,hold_op_t,confirm,pending_oa,pending_usb,pending_col,frame,tc,dest_sel,dest_lfo,dest_show,map,map_lfo,map_di,lfo_hold_t,lfo_pg,sel_k,sel_prev,edit_hold_t,edit_long; uint32_t tc_t0,dest_t0,save_t0; uint16_t hb; int8_t lv[27]; int edit_used,pick_prev; uint32_t pick_t0; int pshow,pre_prev,pre_tab,pre_step,set_prev,set_tab,mt_prev,mt_tab,mt_i,mt_home; uint32_t pre_t0; int msg_k,msg_n; } U;
+static struct { int scr,tab,env,sel,hold,hold_k,lk,rec,oct,pre,sav_yes,sav_bank,save_long,save_bank,prev,lfo,chan,msg,live,hold_op,hold_op_t,confirm,pending_oa,pending_usb,pending_col,frame,tc,dest_sel,dest_lfo,dest_show,map,map_lfo,map_di,lfo_hold_t,lfo_pg,sel_k,sel_prev,edit_hold_t,edit_long; uint32_t tc_t0,dest_t0,save_t0,hold_t0; uint16_t hb; int8_t lv[27]; int edit_used,pick_prev; uint32_t pick_t0; int pshow,pre_prev,pre_tab,pre_step,set_prev,set_tab,mt_prev,mt_tab,mt_i,mt_home; uint32_t pre_t0; int msg_k,msg_n; } U;
 /* ---- LIVE режим (HOME+GLO): состояние ---- */
 #define LM_TRIG_MS 60    /* длительность вспышки LED на клавише мьюта: короче шага, чтобы мигание было видимым */
 static int lm_on,lm_sel,lm_chan;static int8_t lm_pend=-1;static int lm_pcnt,lm_age,lm_beat=-1;static uint32_t lm_bar;static int lm_pscr,lm_ptab;
@@ -920,7 +921,8 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     }
     if (!lm_on) {   /* COPY (OP6) / PASTE (PIT) / CLEAR (GLO2): ярко — когда объект удержан (PASTE ярко, только если есть что вставить), тускло — где доступны */
         const uint32_t m3 = (1u << KEY_OP6) | (1u << KEY_PIT) | (1u << KEY_GLO2);
-        const int ctx = (U.scr == S_VOX && ui_chold >= 0) ? 1 : (U.scr == S_PTN && ui_phold >= 0) ? 2 : (U.rec && !U.live && U.hold >= 0) ? 3 : 0;
+        const int ctx = (U.scr == S_VOX && ui_chold >= 0) ? 1 : (U.scr == S_PTN && ui_phold >= 0) ? 2
+                      : (U.rec && !U.live && U.hold >= 0 && U.hold_t0 && (worm_ui_now + 1u - U.hold_t0) > CLIP_HINT_MS) ? 3 : 0;   /* короткий тап по шагу не мигает подсказками */
         if (ctx) { const int what = ctx == 1 ? (ui_chold < NTRK ? 0 : 1) : ctx == 2 ? 2 : 3;
             k &= ~m3; dk &= ~m3; bk &= ~m3; k |= (1u << KEY_OP6) | (1u << KEY_GLO2);
             if (worm_clip_has(what)) k |= 1u << KEY_PIT; else dk |= 1u << KEY_PIT; }
@@ -1251,7 +1253,7 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
  if(!dn){if(U.lv[i]>=0){worm_live_off(U.lv[i]);U.lv[i]=-1;}
   if(m>=16&&m<=19){U.hold_op=0;U.hold_op_t=-1;}        /* отпустили OP1-OP4 */
   /* отпустили шаг: если не было parameter lock — toggle триггер */
-  if(U.hold==m&&m>=0&&m<16){if(!U.lk){step_t *s=sel();if(s)worm_step_toggle(s);}U.hold=-1;U.lk=0;}
+  if(U.hold==m&&m>=0&&m<16){if(!U.lk){step_t *s=sel();if(s)worm_step_toggle(s);}U.hold=-1;U.lk=0;U.hold_t0=0;}
   if(U.hold_k==m&&m>=0&&m<16){U.hold_k=-1;U.lk=0;}   /* обычный режим: сброс зажатого триггера после p-lock пресета */
   return;}
  if(m>=16&&m<=19){
@@ -1285,7 +1287,7 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
    return;
   }
   /* STEP SEQUENCER: белая клавиша = выбор шага (для trigger/parameter lock) */
-  U.hold=m;U.lk=0;U.sel=vp()*16+m;
+  U.hold=m;U.lk=0;U.sel=vp()*16+m;U.hold_t0=worm_ui_now+1u;
   return;
  }
  /* обычный режим: белая клавиша = нота (не трогаем U.sel — иначе knob-ы прыгают на шаг) */
