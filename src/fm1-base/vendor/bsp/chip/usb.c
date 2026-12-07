@@ -382,8 +382,11 @@ static volatile uint8_t midi_in_overflow;               /* audio ISR discards a 
 static int midi_enqueue(uint32_t pkt, uint32_t source)
 {
     uint32_t at = mi_w % MQ;
-    if (midi_in_overflow)
-        return 0;
+    if (midi_in_overflow) {
+        if (mi_r != mi_w)
+            return 0;                                   /* still draining the broken burst */
+        midi_in_overflow = 0;                           /* the app caught up: take input again (it is never left stuck) */
+    }
     if (mi_w - mi_r >= MQ) {
         midi_in_overflow = 1;
         return 0;

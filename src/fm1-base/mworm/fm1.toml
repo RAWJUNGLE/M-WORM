@@ -26,6 +26,8 @@ o2 = [
 o2_cflags = ["-Imworm", "-Imworm/worm",
              "-isystem", "/opt/jieli/pi32v2/include",
              "-cl-single-precision-constant"]
+unity_opt = "z"                 # unity-часть (платформа + app.c) в -Oz: образ влезает в слот (DSP-юниты выше остаются -O2)
+boot_pack = true      # .ram_text и .data хранятся LZMA-упакованными, распаковываются при загрузке
 
 usb_host = true                # USB как MIDI-хост (GLO > MIDI): внешний синт, напр. Roland S-1 (питание — через активный хаб)
 msc = true                     # USB Mass Storage (GLO > USB > MASS STORAGE): банки/паттерны как FAT12-диск; отдельный режим, без аудио/MIDI

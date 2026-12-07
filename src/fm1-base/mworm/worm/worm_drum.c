@@ -86,11 +86,18 @@ static inline float hpa(float f) { return expf(-6.2832f * f * IFS); }
 static inline float hp1(float *st, float a, float x) { const float y = a * (st[1] + x - st[0]); st[0] = x; st[1] = y; return y; }
 /* пара FM: модулятор (p[2b+1], обратная связь fbm) -> несущая (p[2b], обратная связь fbc); dev — индекс в циклах */
 static inline float fmb(dr_t *s, int b, uint32_t ic, uint32_t im, float dev, float fbm, float fbc) {
- const float m = psin((int32_t)(s->p[2 * b + 1] + phadd(s->fb[2 * b] * fbm))); s->fb[2 * b] = m; s->p[2 * b + 1] += im;
+ /* обратная связь МОДУЛЯТОРА — среднее двух последних выходов (как в DX7): без этого при петлевом усилении < -1 (отрицательный наклон синуса,
+  * связь ~0.2 цикла) модулятор уходил в колебание на частоте Найквиста — щелчок «тик» в начале каждого удара FM-DRUM (BD, TOM, SD...).
+  * Обратная связь несущей (COWB/CYMB: металлический хаос по замыслу) остаётся прежней. */
+ const float fm_ = .5f * (s->fb[2 * b] + s->fb2[2 * b]);
+ const float m = psin((int32_t)(s->p[2 * b + 1] + phadd(fm_ * fbm))); s->fb2[2 * b] = s->fb[2 * b]; s->fb[2 * b] = m; s->p[2 * b + 1] += im;
  const float y = psin((int32_t)(s->p[2 * b] + phadd(dev * m + s->fb[2 * b + 1] * fbc))); s->fb[2 * b + 1] = y; s->p[2 * b] += ic; return y; }
 
 void worm_drum_reset(dr_t *s, int a, const float *k) {
- const int m = (int)(k[0] + .5f); const uint32_t seed = s->rng ? s->rng : 0x9E3779B9u; memset(s, 0, sizeof *s); s->rng = seed;
+ const int m = (int)(k[0] + .5f); const uint32_t seed = s->rng ? s->rng : 0x9E3779B9u; const float pv = s->lastout;
+ memset(s, 0, sizeof *s); s->rng = seed;
+ /* ретриг поверх слышного хвоста: старое значение держится и за ~0.7 мс переходит в новый удар — без ступеньки (CB: -0.34 -> +0.33 за 3 сэмпла = щелчок) */
+ if (pv > .002f || pv < -.002f) { s->xv = pv; s->xf = 0.f; } else s->xf = 1.f;
  s->ea = s->eb = s->em = s->ef = s->en = s->es = 1.f;
  /* бочки стартуют с нулевой фазы синуса: старт с пика (1<<30) давал ступеньку от 0 до 1 в первом сэмпле — щелчок на каждом ударе */
  if (a == ALGO_FD && m == 2) s->p[0] = s->p[1] = (uint32_t)(k[8] * (1.f / 127.f) * 1073741824.f); }
@@ -170,9 +177,11 @@ int worm_drum_gen(float *o, int n, dr_t *s, int a, const float *k, float pf, flo
   }
  }
  { float *const ev[6] = {&s->ea, &s->eb, &s->em, &s->ef, &s->en, &s->es}; for (int q = 0; q < 6; q++) if (*ev[q] < 1e-9f) *ev[q] = 0.f;   /* денормалы в хвостах спада */
-  for (int q = 0; q < 16; q++) if (fabsf(s->f[q]) < 1e-15f) s->f[q] = 0.f; for (int q = 0; q < 8; q++) if (fabsf(s->fb[q]) < 1e-15f) s->fb[q] = 0.f; }
+  for (int q = 0; q < 16; q++) if (fabsf(s->f[q]) < 1e-15f) s->f[q] = 0.f; for (int q = 0; q < 8; q++) { if (fabsf(s->fb[q]) < 1e-15f) s->fb[q] = 0.f; if (fabsf(s->fb2[q]) < 1e-15f) s->fb2[q] = 0.f; } }
  { const int hv = (int)(k[9] + .5f); const float hz = hv >= 2 ? kvf(&HPFD, hv) : 0.f;   /* финальный ФВЧ (у тарелки FM-DRUM — два звена) */
   if (hz > 0.f && !(a == ALGO_MD && (m == 5 || m >= 8))) { const float h = hpa(hz); for (int i = 0; i < n; i++) { float v = hp1(s->f + 12, h, y[i]); if (nh) v = hp1(s->f + 14, h, v); y[i] = v; } } }
+ if (s->xf < 1.f) for (int i = 0; i < n; i++) { s->xf += 1.f / 32.f; if (s->xf > 1.f) s->xf = 1.f; y[i] = y[i] * s->xf + s->xv * (1.f - s->xf); }
+ s->lastout = y[n - 1];
  for (int i = 0; i < n; i++) { o[i] += y[i] * g; g += dg; }
  s->live = live; return live < 1.5e-4f;
 }

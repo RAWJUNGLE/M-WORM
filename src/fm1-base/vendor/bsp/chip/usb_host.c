@@ -29,9 +29,15 @@
 enum { S_DEVCTL = 15, S_TXTYPE = 24, S_TXINTERVAL = 25, S_RXTYPE = 26, S_RXINTERVAL = 27 };
 enum { UH_MSG_NONE, UH_MSG_ON, UH_MSG_OFF, UH_MSG_MIDI, UH_MSG_NOMIDI, UH_MSG_LOW, UH_MSG_LOST };
 #define UH_FIRST_ADDR 1u
+#define UH_CONNECT_TRIES 4u                          /* M-WORM: bus reset + probe attempts while nothing answers EP0 */
 #define UH_MAX_ERRORS 16u
 
 static uint8_t uh_rx[64 + 4] __attribute__((aligned(4)));
+volatile uint32_t fm1_uh_rx;                                 /* M-WORM diagnostics: packets read (low 16) | events passed (high 16) */
+volatile uint32_t fm1_uh_raw;                                /* M-WORM diagnostics: the last raw 4-byte event, before the filter */
+volatile uint32_t fm1_uh_txd;                                /* M-WORM diagnostics: out_mps | last TXCSR1<<8 | packets ACKed<<16 */
+static uint32_t uh_sent;
+volatile uint32_t fm1_uh_line;                                /* M-WORM diagnostics: line present | DEVCTL<<8 | connect tries<<16 | probe given up<<24 (read only while the SIE is the main loop's) */
 volatile uint32_t fm1_uh_dbg;                                /* M-WORM diagnostics: stage | total<<8 | (device class)<<24 */
 static uint8_t uh_cfg[768];                                  /* a configuration, cut short if longer (M-WORM: 320->768, audio+MIDI composites such as Roland S-1) */
 static struct {
@@ -42,6 +48,7 @@ static struct {
     uint8_t seen, next_addr, dev, tried;
     uint8_t hub_addr, hub_mps, hub_ports, hub_poll_port;
     uint8_t in_ep, out_mps, tx_count, tx_errors, line_idle;
+    uint8_t tries, noresp;                              /* M-WORM: reset+probe attempts so far; nothing answered EP0 */
     uint8_t msg;                                        /* one UH_MSG_* for the application */
     volatile uint8_t errors;
     uint32_t t_ms, retry_ms;
@@ -153,13 +160,17 @@ static int uh_probe(uint8_t depth, uh_midi_t *m)
     uint32_t total;
     int r;
     r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);        /* GET_DESCRIPTOR(device), first 8 bytes */
-    for (int k = 0; r < 8 && k < 3; k++) {              /* M-WORM: some devices (Roland S-1) answer late after the reset */
-        uh_wait(50);
+    for (int k = 0; r < 8 && k < 4; k++) {              /* M-WORM: some devices (Roland S-1) answer late after the reset */
+        uh_wait(100);
         r = uh_ctl(0, 0x80, 6, 0x0100, 0, 8, d8, 8);
     }
-    fm1_uh_dbg = 1;
-    if (r < 8)
+    /* S1 + LEN: the last result (65535 no answer, 65534 stall, 65533 timeout) + CLS: the attempt number */
+    fm1_uh_dbg = 1 | (uint32_t)(r & 0xFFFF) << 8 | (uint32_t)(uh.tries + 1u) << 24;
+    if (r < 8) {
+        if (depth == 0u)
+            uh.noresp = 1;                              /* the device itself did not answer (not one behind a hub) */
         return 0;
+    }
     mps = d8[7] == 16u || d8[7] == 32u || d8[7] == 64u ? d8[7] : 8u;
     cls = d8[4];
     fm1_uh_dbg = 2 | (uint32_t)cls << 24;
@@ -308,6 +319,7 @@ static void uh_session_end(void)
     mo_r = mo_w;
     RING_PUBLISH();
     midi_usb_lost = 1;
+    midi_in_overflow = 0;                               /* unplugging must not leave input permanently deaf */
 }
 
 /* the controller's port as a host with nothing attached yet */
@@ -346,10 +358,16 @@ static void uh_connect(void)
     sie_wr(S_POWER, 0);
     uh_wait(30);
     uh.next_addr = UH_FIRST_ADDR;
+    uh.noresp = 0;
     if (uh_probe(0, &m)) {
         uh_start_ep(&m);
         uh.msg = UH_MSG_MIDI;
-        uh.tried = 0;
+        uh.tried = 0; uh.tries = 0;
+    } else if (uh.noresp && uh.tries + 1u < UH_CONNECT_TRIES) {
+        /* M-WORM: nothing answered EP0. Some devices (the SK-16: Jieli) need a second bus reset and about a second
+         * before their USB is up; hosts reset and ask again. Do that, with a growing pause, before giving up. */
+        uh.tries++;
+        uh.retry_ms = fm1_ms + 500u * uh.tries;
     } else {
         if (!uh.tried)
             uh.msg = UH_MSG_NOMIDI;                     /* said once per attach */
@@ -369,7 +387,7 @@ static void usb_host_task(uint32_t now)
         usb.suspended = 0;
         uh_session_end();
         uh.fault = 0;
-        uh.tried = 0;
+        uh.tried = 0; uh.tries = 0;
         if (uh.want) {
 #if FELUCCA_UAC
             uac_stream(0);
@@ -419,11 +437,12 @@ static void usb_host_task(uint32_t now)
     if ((int32_t)(now - uh.t_ms) < 20 || (int32_t)(now - uh.retry_ms) < 0)
         return;
     uh.t_ms = now;
+    fm1_uh_line = (uint32_t)(fm1_usb_line() ? 1u : 0u) | (sie_rd(S_DEVCTL) & 0xFFu) << 8 | (uint32_t)uh.tries << 16 | (uint32_t)uh.tried << 24;
     if (!fm1_usb_line()) {
         uh.seen = 0;
         if (uh.line_idle < 5u) uh.line_idle++;
         if (uh.line_idle >= 5u) {                       /* debounce root disconnect while idle too */
-            uh.tried = 0;
+            uh.tried = 0; uh.tries = 0;
             uh.hub_addr = 0;
         }
         return;
@@ -440,7 +459,7 @@ static void usb_host_task(uint32_t now)
                 if (uh_hub_status(p, b) && uh_hub_port_probe(p, (uint32_t)(b[0] | b[1] << 8), &m)) {
                     uh_start_ep(&m);
                     uh.msg = UH_MSG_MIDI;
-                    uh.tried = 0;
+                    uh.tried = 0; uh.tries = 0;
                 }
             }
         }
@@ -466,6 +485,7 @@ static void uh_fail(void)
 static void uh_tx_poll(void)
 {
     uint32_t csr = sie_rd(S_TXCSR1), n = 0;
+    fm1_uh_txd = (uint32_t)uh.out_mps | (csr & 0xFFu) << 8 | (uh_sent & 0xFFFFu) << 16;
     if (uh.tx_count) {
         if ((csr & 0x20u) || fm1_ms - uh.tx_ms >= 500u) {
             uh_fail();
@@ -482,6 +502,7 @@ static void uh_tx_poll(void)
         if (csr & 0x03u) return;                        /* TxPktRdy / FIFONotEmpty: no ACK yet */
         RING_PUBLISH();
         mo_r += uh.tx_count;
+        uh_sent += uh.tx_count;
         uh.tx_count = uh.tx_errors = 0;
     }
     while (mo_r + n / 4u != mo_w && n + 4u <= uh.out_mps) {
@@ -534,15 +555,27 @@ static void uh_poll(void)
         if (MQ - (mi_w - mi_r) < EP1_ROOM)
             return;                                     /* ring too full: the packet stays, retried next poll */
 #endif
+        uint32_t last = 0;                              /* the previous event of this packet, to spot a mirrored copy */
         for (i = 0; i + 3u < n; i += 4u) {
-            uint32_t p = uh_midi_ok((uint32_t)uh_rx[i] | (uint32_t)uh_rx[i + 1] << 8 |
-                                    (uint32_t)uh_rx[i + 2] << 16 | (uint32_t)uh_rx[i + 3] << 24);
+            uint32_t w = (uint32_t)uh_rx[i] | (uint32_t)uh_rx[i + 1] << 8 |
+                         (uint32_t)uh_rx[i + 2] << 16 | (uint32_t)uh_rx[i + 3] << 24;
+            uint32_t p;
+            fm1_uh_raw = w;
+            /* M-WORM: some devices (the SK-16) send every event twice in one packet, on cable 0 and on cable 1;
+             * the same bytes on another cable right after it are that mirror, not a second note. */
+            if (last && (w >> 8) == (last >> 8) && (w & 0xF0u) != (last & 0xF0u)) {
+                last = w;
+                continue;
+            }
+            last = w;
+            p = uh_midi_ok(w);
             if (p) {
                 midi_enqueue(p, 1u);
                 uh.events++;
             }
         }
         uh.pkts++;
+        fm1_uh_rx = (uh.pkts & 0xFFFFu) | (uh.events & 0xFFFFu) << 16;
         uh.errors = 0;
         sie_wr(S_RXCSR1, 0x10u);                        /* release the packet */
         sie_wr(S_RXCSR1, 0x20u);                        /* and ask for the next */

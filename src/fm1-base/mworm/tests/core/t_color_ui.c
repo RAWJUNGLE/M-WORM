@@ -23,7 +23,7 @@ int main(void)
     to(S_SPG); W.p[P_GPG] = 4; W.p[P_GVP] = 3; U.tab = 2; tick(30);
     press(7); tick(30);
     CK(U.scr == S_SET && U.tab == 0 && U.set_prev == S_SPG && U.set_tab == 2, "GLO remembers previous screen and page");
-    CK(ntabs() == 6, "GLO has six pages: AU MI SP USB CO SQ");
+    CK(ntabs() == 7, "GLO has seven pages: AU MI SP USB CO SQ IN");
 
     /* удержанный GLO + белая клавиша 5 = COLOR */
     worm_ui_button(7, 1);

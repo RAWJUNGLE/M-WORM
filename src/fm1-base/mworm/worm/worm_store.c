@@ -333,6 +333,9 @@ int worm_store_bank_save(int bank){if(bank!=img_bank||img_bank<0)return 0;int rc
  for(;;){int done,r=flush_step(&done);if(r<0)return r;if(done)break;}
  bank_dirty=0;flush_pos=0;return rc;}
 
+/* 1 = во флеше нечего писать (текущий паттерн и кэш совпадают с флешем): смена банка не стирает сектор. Играющий звук не трогает. */
+int worm_store_bank_clean(void){if(img_bank<0)return 1;(void)commit_cur();return bank_dirty?0:1;}
+
 /* ---- проект: BPM, где мы были, и 32 пользовательских пресета в том же секторе ---- */
 #define PGDUP_ON 0x5A
 typedef struct { uint32_t magic; float bpm; int8_t bank, slot; int8_t usb_mode; int8_t rsv[3]; } proj_t;
@@ -367,7 +370,7 @@ int worm_store_preset_save(int i,const char *name,const uint8_t *vals){
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
 
-int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */
+int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);pr.rsv[2]=(int8_t)(W.midi_in_ch?2:1);   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */   /* MIDI IN: 1 = выбранный трек, 2 = по каналу; 0 — старый проект, открывается как по каналу */
  uint8_t *buf=sbuf;if(worm_flash_read(PROJ_ADDR,buf,SECT))memset(buf,0xFF,SECT);
  if(!memcmp(buf,&pr,sizeof pr))return 0;   /* проект не изменился: сектор не стираем (SAVE раньше стирал его каждый раз) */
  memcpy(buf,&pr,sizeof pr);
@@ -379,6 +382,7 @@ int worm_store_proj_load(void){proj_t pr;if(worm_flash_read(PROJ_ADDR,&pr,sizeof
   W.usb_mode=1;   /* при старте всегда AUDIO+MIDI: диск — только явный выбор в меню USB */
   W.theme=(pr.rsv[0]>=0&&pr.rsv[0]<=3)?pr.rsv[0]:0;   /* старые проекты: 0xFF/мусор -> ORIGINAL */
   W.pg_nodup=(pr.rsv[1]==PGDUP_ON)?0:1;   /* ON только по метке: старые проекты (rsv=0) больше не включают PAGE DUP сами */
+  W.midi_in_ch=(pr.rsv[2]==1)?0:1;   /* старые проекты (0) и мусор — BY CHANNEL; SELECTED TRACK только по метке 1 */
   return 0;}
 
 /* ---- LIVE: настройки и набор макросов банка в хвосте сектора проекта (после пресетов); остальные байты сектора не трогаем ---- */

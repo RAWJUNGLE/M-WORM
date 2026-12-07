@@ -66,7 +66,7 @@ void *calloc(uint32_t n, uint32_t sz)
 }
 void free(void *p) { (void)p; }
 
-/* Минимальный snprintf/sprintf для worm-ядра (форматы: %d %s %c %02d %+d %%.d %%,
+/* Минимальный snprintf/sprintf для worm-ядра (форматы: %d %u %s %c %02d %+d %x %X %%.d %%,
  * без %f). fm1-base фристайнд-сборка не линкует libc sprintf. */
 #include <stdarg.h>
 
@@ -97,6 +97,29 @@ static void fmt_int(char **pp, char *end, int v, int width, int sign)
     fmt_str(pp, end, q);
 }
 
+static void fmt_uint(char **pp, char *end, unsigned v, int width)
+{
+    char t[16], *q = t + sizeof t;
+    int n = 0;
+    *--q = '\0';
+    do { *--q = (char)('0' + v % 10u); v /= 10u; n++; } while (v);
+    while (n < width) { fmt_emit(pp, end, '0'); n++; }
+    fmt_str(pp, end, q);
+}
+
+static void fmt_hex(char **pp, char *end, unsigned v, int width, int upper)
+{
+    static const char LO[] = "0123456789abcdef";
+    static const char UP[] = "0123456789ABCDEF";
+    const char *d = upper ? UP : LO;
+    char t[16], *q = t + sizeof t;
+    int n = 0;
+    *--q = '\0';
+    do { *--q = d[v & 15u]; v >>= 4; n++; } while (v);
+    while (n < width) { fmt_emit(pp, end, '0'); n++; }
+    fmt_str(pp, end, q);
+}
+
 int vsnprintf(char *s, size_t n, const char *fmt, va_list ap)
 {
     char *p = s, *end = s + n - 1;
@@ -109,6 +132,9 @@ int vsnprintf(char *s, size_t n, const char *fmt, va_list ap)
         if (*fmt == '+') { sign = 1; fmt++; }
         switch (*fmt) {
         case 'd': fmt_int(&p, end, va_arg(ap, int), width, sign); break;
+        case 'u': fmt_uint(&p, end, va_arg(ap, unsigned), width); break;
+        case 'x': fmt_hex(&p, end, va_arg(ap, unsigned), width, 0); break;
+        case 'X': fmt_hex(&p, end, va_arg(ap, unsigned), width, 1); break;
         case 's': fmt_str(&p, end, va_arg(ap, const char *)); break;
         case 'c': { char c = (char)va_arg(ap, int); if (p < end) *p++ = c; } break;
         case '%': if (p < end) *p++ = '%'; break;

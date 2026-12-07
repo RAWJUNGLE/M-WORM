@@ -10,7 +10,8 @@
 #include "worm_wt.h"
 #define GWHITE 15   /* «белый» в градациях серого (яркость кадра 0..15) */
 enum { S_NOTE,S_OSC,S_AMP,S_FLT,S_LFO,S_ENV,S_FX,S_BANK,S_PTN,S_SPG,S_GRID,S_PLAY,S_MT,S_SCL,S_MET,S_VOX,S_PRE,S_ALG,S_SAV,S_ARP,S_EUCL,S_LIVE,S_SET,S_MID,S_MCC,S_GRIDSZ,S_LMAC,S_LSEQ };
-unsigned worm_usbh_dbg = 0; int worm_usbh_msg = 0; int worm_usbh = 0; int worm_battery = -1; int worm_charging = 0;
+unsigned worm_out_n = 0, worm_out_drop = 0, worm_usbh_txd = 0, worm_out_room = 0, worm_usbh_line = 0; unsigned worm_in_n = 0, worm_in_last = 0; int worm_in_rt = 0; unsigned worm_usbh_rx = 0, worm_usbh_raw = 0; unsigned worm_usbh_dbg = 0; int worm_usbh_msg = 0; int worm_usbh = 0; int worm_battery = -1; int worm_charging = 0;
+int worm_uac_x[6];
 int worm_uac_und = 0, worm_uac_miss = 0, worm_max_us = 0;   /* USB-запись: опустошения кольца / пропуски пакета; самый долгий блок рендера, мкс (app.c) */
 int worm_lim_db = 0;   /* сжатие лимитера мастера, дБ (app.c) */
 int worm_cpu_pct = 0; int worm_xruns = 0;   /* загрузка аудио-рендера (% бюджета блока) и число xruns: заполняет app.c, показывает экран BPM */
@@ -35,7 +36,7 @@ static void dest_order_init(void){int al=W.p[P_OA];if(al==dest_al&&dest_vn)retur
 static int dest_v2a(int v){dest_order_init();if(v<0)v=0;if(v>=dest_vn)v=dest_vn-1;return dest_vo[v];}
 static int dest_a2v(int a){dest_order_init();for(int i=0;i<dest_vn;i++)if(dest_vo[i]==a)return i;return 0;}
 /* Уведомление: что именно произошло и с каким номером (раньше заголовок выбирался по таймеру и менялся во время показа) */
-enum{MK_DONE,MK_PAT,MK_BANK,MK_PRS,MK_FULL,MK_ERR,MK_COPY,MK_PASTE,MK_CLR,MK_NOPE};
+enum{MK_DONE,MK_PAT,MK_BANK,MK_PRS,MK_FULL,MK_ERR,MK_COPY,MK_PASTE,MK_CLR,MK_NOPE,MK_WAIT};
 static void say(int k,int n,int frames){U.msg_k=k;U.msg_n=n;U.msg=frames;}
 static void say_save(int k,int n,int frames,int rc){if(rc==0)say(k,n,frames);else if(rc==-1)say(MK_FULL,0,80);else say(MK_ERR,0,80);}   /* -1 не влезло, прочее — ошибка флеши */
 static int8_t pend_pat=-1;static uint32_t pend_bar;   /* ожидающий ПАТТЕРН (-1 нет): применяется на границе такта */
@@ -43,7 +44,18 @@ static int8_t pend_pat=-1;static uint32_t pend_bar;   /* ожидающий ПА
 static void pat_do(int m){if(worm_store_pat_switch(m)<0)say(MK_FULL,0,80);U.sel=-1;U.hold=-1;U.hold_k=-1;U.lk=0;}
 static void pat_request(int m){if(m<0||m>=NPAT)return;if(m==W.slot){pend_pat=-1;return;}if(!W.run){pat_do(m);pend_pat=-1;return;}pend_pat=(int8_t)m;pend_bar=worm_bar_count();worm_store_prefetch(m);}   /* запись — в кэш уже сейчас: на границе такта только распаковка, без флеша */
 static void pat_apply_due(void){uint32_t b=worm_bar_count();if(b==pend_bar)return;pend_bar=b;if(pend_pat>=0){int m=pend_pat;pend_pat=-1;pat_do(m);}}
+/* Запись во флеш стирает сектор: аудио и прерывания стоят десятки мс — в USB-записи дыра и щелчок. Пока играет PLAY, SAVE / пресет / смена
+ * банка с несохранёнными правками откладываются до STOP (sv_pend / bank_pend); банк без правок переключается сразу — стирать нечего. */
+static uint8_t sv_pend;static int8_t sv_pre,bank_pend=-1;   /* sv_pend: 1 = SAVE (паттерн+проект), 2 = только банк, 4 = пресет sv_pre */
 static void set_bank(int b){if(b==W.bank)return;pend_pat=-1;if(worm_store_bank_save(W.bank)==-1){say(MK_FULL,0,80);return;}W.bank=b;W.slot=0;worm_store_bank_load(b);U.sel=-1;U.hold=-1;U.hold_k=-1;U.lk=0;}   /* СНАЧАЛА сохраняем покинутый банк; после смены банка играет паттерн 1 */
+static void set_bank_safe(int b){if(b==W.bank){bank_pend=-1;return;}if(W.run&&!worm_store_bank_clean()){bank_pend=(int8_t)b;say(MK_WAIT,0,80);return;}bank_pend=-1;set_bank(b);}
+static void flash_pending(void){   /* вызывается, когда PLAY остановлен */
+ if(sv_pend&1){int rc=worm_store_bank_save(W.bank);worm_store_proj_save();say_save(MK_PAT,W.bank*NPAT+W.slot,80,rc);}
+ else if(sv_pend&2)say_save(MK_BANK,W.bank,80,worm_store_bank_save(W.bank));
+ if(sv_pend&4)say_save(MK_PRS,sv_pre,120,worm_preset_save_cur(sv_pre));
+ sv_pend=0;
+ if(bank_pend>=0){int b=bank_pend;bank_pend=-1;set_bank(b);}
+}
 static void px(int x,int y,int c){if((unsigned)x<LCD_W&&(unsigned)y<LCD_H)F[y*LCD_W+x]=c?GWHITE:0;}
 /* grayscale-примитивы для wavetable (яркость 0..15). gpx — max-комбинация: линии не темнеют при наложении. */
 static void gpx(int x,int y,int v){if(v<0)v=0;if(v>15)v=15;if((unsigned)x<LCD_W&&(unsigned)y<LCD_H){uint8_t *p=&F[y*LCD_W+x];if(v>*p)*p=(uint8_t)v;}}
@@ -124,6 +136,7 @@ static void selk(int i,const char *lab,const char *vs){const int cx=kcx(i),w=50;
 static void knob_none(int i){const int cx=kcx(i);dash_h(cx-12,cx+12,KCY,2,GG);ft(cx,KLAB,"-",FT11,1,GG);}
 /* строки подсказок в подвале (иначе — паттерн, BPM, дорожка) */
 static const char *foot_l,*foot_r;
+static int glo_back;   /* GLO нажат, когда GLO уже открыт: короткое отпускание вернёт назад */
 /* строка статистики: подпись 5 символов + число правым краем в 5 колонок (+ "us"). Без sprintf — тот падал на этом экране. */
 static void stat_line(char *d,const char *lab,int v,int us){char t[6];int k=0;
  while(*lab)*d++=*lab++;
@@ -618,14 +631,19 @@ static void panel(void){char b[40];step_t *st;int v0=vp()*16;
   else if(U.tab==4){static const char *C[4]={"DG1","DG2","MD","MM"};gl_(36,"COLOR SCHEME (SELECT KNOB)");
    int cf=U.confirm==7,cur=W.theme,saved=cf?col_old:W.theme;rows(C,4,44,cur,saved,"ON");
    if(cf)foot_l="OCT- CANCEL";else gl_(122,"PREVIEW NOW, OCT+ KEEPS");}
+  else if(U.tab==6){static const char *I[2]={"SELECTED TRACK","BY CHANNEL"};gl_(36,"MIDI IN (SELECT)");
+   int cf=U.confirm==10,cur=cf?U.pending_usb:W.midi_in_ch;rows(I,2,48,cur,W.midi_in_ch,"ON");
+   if(cf)foot_l="OCT- CANCEL";else gl_(104,W.midi_in_ch?"T1-6 = CH1-6  M1-4 OUT":"PLAYS SOUND TRACK");}
   else{static const char *H[2]={"COMPUTER (DEVICE)","EXTERNAL (HOST)"};gl_(36,"USB MIDI MODE (SELECT KNOB)");
    int cf=U.confirm==4,cur=cf?U.pending_usb:W.usb_host;rows(H,2,44,cur,W.usb_host,"ON");
    if(cf)foot_l="OCT- CANCEL";
-   else if(W.usb_host){const char *st2=worm_usbh==2?"CONNECTED":worm_usbh==1?"LOOKING FOR DEVICE":"STARTING";ft(8,94,st2,FT11B,0,15);{static const char *M[7]={"-","HOST ON","DEV GONE","MIDI FOUND","NOT MIDI DEV","LOW-SPEED DEV","LOST"};sprintf(b,"LAST: %s",M[worm_usbh_msg%7]);gl_(106,b);sprintf(b,"S%d LEN%d CLS%d",(int)(worm_usbh_dbg&255u),(int)((worm_usbh_dbg>>8)&0xFFFFu),(int)(worm_usbh_dbg>>24));gl_(118,b);}}
+   else if(W.usb_host){const char *st2=worm_usbh==2?"CONNECTED":worm_usbh==1?"LOOKING FOR DEVICE":"STARTING";ft(8,94,st2,FT11B,0,15);{static const char *M[7]={"-","HOST ON","DEV GONE","MIDI FOUND","NOT MIDI DEV","LOW-SPEED DEV","LOST"};sprintf(b,"LAST: %s",M[worm_usbh_msg%7]);gl_(106,b);sprintf(b,"S%d LEN%d CLS%d",(int)(worm_usbh_dbg&255u),(int)((worm_usbh_dbg>>8)&0xFFFFu),(int)(worm_usbh_dbg>>24));gl_(118,b);sprintf(b,"RX P%u E%u N%u L%u D%02X T%u",worm_usbh_rx&0xFFFFu,worm_usbh_rx>>16,worm_in_n,worm_usbh_line&1u,(worm_usbh_line>>8)&255u,(worm_usbh_line>>16)&255u);gl_(130,b);sprintf(b,"TX M%u C%02X K%u S%u D%u R%u",worm_usbh_txd&255u,(worm_usbh_txd>>8)&255u,worm_usbh_txd>>16,worm_out_n,worm_out_drop,worm_out_room);gl_(142,b);}}
    else{ft(8,94,"ABLETON / PC / MAC",FT11,0,15);gl_(106,"+ USB AUDIO");}
    if(!cf)foot_r="OCT+ PANIC";}break;
  case S_MET:{static const char *const L[6]={"CPU","XRUN","MAX","UND","MISS","LIM"};int q[6]={worm_cpu_pct,worm_xruns,worm_max_us,worm_uac_und,worm_uac_miss,worm_lim_db};
    for(int i=0;i<6;i++){int v=q[i];if(v<0)v=0;if(v>99999)v=99999;int x=8+(i%3)*76,y=34+(i/3)*13;ft(x,y,L[i],FT11,0,GG);sprintf(b,"%d%s",v,i==0?"%":i==2?"us":i==5?"dB":"");ft(x+70,y,b,FT11B,2,(i==2&&v>4000)||(i==4&&v)?15:11);}
+   {static const char *const L2[3]={"OVR","LATE","STALL"};   /* USB-кольцо: переполнение / поздний блок / хост перестал читать; > 0 = потеря кадров (один ряд: ниже крупный BPM) */
+    for(int i=0;i<3;i++){int v=worm_uac_x[i];if(v<0)v=0;if(v>99999)v=99999;int x=8+i*76,y=60;ft(x,y,L2[i],FT11,0,GG);sprintf(b,"%d",v);ft(x+70,y,b,FT11B,2,v?15:11);}}
    sprintf(b,"%d.%d",(int)W.bpm,(int)(W.bpm*10)%10);ft(120,104,b,FT44B,1,15);
    {int bi=worm_beat_idx();for(int i=0;i<4;i++){int x=96+i*13;if(W.run&&bi==i)grect(x,114,9,9,15);else gbox(x,114,9,9,GG);}}
    ft(120,136,"BPM",FT12B,1,GG);}break;
@@ -637,9 +655,9 @@ static void panel(void){char b[40];step_t *st;int v0=vp()*16;
  case S_GRIDSZ:gridsz_panel();break;}}
 static float f_port(float t,void *u){(void)u;return -.6f+1.2f*(1.f-expf(-t*(8.f-val(P_NPT)/20.f)));}
 /* Всплывающее уведомление: SAVED / PRESET SAVED / BANK FULL / COPIED ... */
-static const char *msg_title(void){switch(U.msg_k){case MK_PAT:return "PATTERN SAVED";case MK_BANK:return "BANK SAVED";case MK_PRS:return "PRESET SAVED";case MK_FULL:return "BANK FULL";case MK_ERR:return "SAVE ERROR";case MK_COPY:return "COPIED";case MK_PASTE:return "PASTED";case MK_CLR:return "CLEARED";case MK_NOPE:return "NOTHING TO PASTE";default:return "DONE";}}
+static const char *msg_title(void){switch(U.msg_k){case MK_PAT:return "PATTERN SAVED";case MK_BANK:return "BANK SAVED";case MK_PRS:return "PRESET SAVED";case MK_FULL:return "BANK FULL";case MK_ERR:return "SAVE ERROR";case MK_COPY:return "COPIED";case MK_PASTE:return "PASTED";case MK_CLR:return "CLEARED";case MK_NOPE:return "NOTHING TO PASTE";case MK_WAIT:return "SAVE AT STOP";default:return "DONE";}}
 static void msg_sub(char *d){switch(U.msg_k){case MK_PAT:sprintf(d,"PATTERN %c%02d",'A'+U.msg_n/NPAT,U.msg_n%NPAT+1);break;case MK_BANK:sprintf(d,"BANK %c",'A'+U.msg_n);break;
-  case MK_PRS:sprintf(d,"PRESET A%02d",U.msg_n+1);break;case MK_FULL:strcpy(d,"NO SPACE IN BANK");break;case MK_ERR:strcpy(d,"FLASH WRITE FAILED");break;
+  case MK_PRS:sprintf(d,"PRESET A%02d",U.msg_n+1);break;case MK_FULL:strcpy(d,"NO SPACE IN BANK");break;case MK_ERR:strcpy(d,"FLASH WRITE FAILED");break;case MK_WAIT:strcpy(d,"FLASH WAITS FOR STOP");break;
   case MK_COPY:case MK_PASTE:case MK_CLR:case MK_NOPE:{int k=U.msg_n/1000,n=U.msg_n%1000;if(k==0){if(n<NTRK)sprintf(d,"CHANNEL T%d",n+1);else sprintf(d,"CHANNEL M%d",n-NTRK+1);}else if(k==1)sprintf(d,"PATTERN %c%02d",'A'+W.bank,n+1);else sprintf(d,"STEP %d",n+1);break;}
   default:strcpy(d,"COMPLETE");}}
 static void msg_box(int *x,int *y,int *w,int *h){char sub[24];msg_sub(sub);int ww=fw(msg_title(),FT12B)+20,sw=fw(sub,FT11)+20;if(sw>ww)ww=sw;if(ww>230)ww=230;*w=ww;*h=40;*x=(LCD_W-ww)/2;*y=92;}
@@ -708,11 +726,11 @@ static void chrome_foot(void){char b[24];grect(0,224,240,16,15);
    gbox(x,PSY,5,5,0);if(p==cur?blink:used)grect(x+1,PSY+1,3,3,0);if(p==edit)grect(x,PSY+7,5,1,0);}}
  {const int n=W.mid?NMTRK:NTRK,sel_=W.mid?W.mpat:U.chan;float x=234.f-3.f-(n-1)*7.f;sprintf(b,"%c%d",W.mid?'M':'T',sel_+1);ft((int)x-6,236,b,FT11,2,0);
   for(int i=0;i<n;i++,x+=7.f){if(i==sel_)gdisc(x,231.5f,2.8f,0);else gring(x,231.5f,2.4f,1.f,0);}}}
-static void screen(void){char b[40];
+static void screen(void){char b[64];
   if(W.mid&&U.scr==S_NOTE&&U.tab>=2)U.tab=0;   /* MIDI-дорожка NOTE TRIG: только 2 вкладки */
  foot_l=foot_r=0;
  static const char *T[]={"NOTE TRIG","OSC","AMP","FLT","LFO","ENV","FX","PATTERN BANK","PATTERN","SEQ PAGE","GRID EDIT","SEQ PLAYBACK","MICROTIMING","SCALE","BPM / CLICK","TRACKS","PRESETS","ALGORITHM","SAVE","ARPEGGIO","EUCLID","LIVE","SETTINGS","MIDI","CC","GRID SIZE","MACROS","LIVE SEQ"};
- int nt=0,act=U.tab;switch(U.scr){case S_NOTE:nt=W.mid?2:3;break;case S_MID:case S_MCC:nt=2;break;case S_ARP:nt=W.mid?0:2;break;case S_ENV:nt=3;act=U.env;break;case S_AMP:nt=3;break;case S_FLT:nt=4;break;case S_OSC:nt=osc_nt();break;case S_LFO:nt=NLFO;act=U.lfo;break;case S_FX:nt=3;break;case S_SET:nt=6;break;}
+ int nt=0,act=U.tab;switch(U.scr){case S_NOTE:nt=W.mid?2:3;break;case S_MID:case S_MCC:nt=2;break;case S_ARP:nt=W.mid?0:2;break;case S_ENV:nt=3;act=U.env;break;case S_AMP:nt=3;break;case S_FLT:nt=4;break;case S_OSC:nt=osc_nt();break;case S_LFO:nt=NLFO;act=U.lfo;break;case S_FX:nt=3;break;case S_SET:nt=7;break;}
  const char *base=T[U.scr];static const char *EN[]={"OSC1 ENV","OSC2 ENV","FREE ENV"},*FN[]={"FX DELAY","FX REVERB","FX CHORUS"},*FT[]={"FLT1","FLT2","FLT1 ENV","FLT2 ENV"},*AT[]={"AMP","AMP SEND","TRANSIENT"};
  if(U.scr==S_ENV)base=EN[U.env%3];else if(U.scr==S_FX)base=FN[U.tab%3];else if(U.scr==S_FLT)base=FT[U.tab&3];else if(U.scr==S_AMP)base=AT[U.tab%3];
  else if(U.scr==S_OSC){if(W.p[P_OA]==ALGO_FM){static const char *const PN[7]={"FM ALGO","FM HARM","FM OFFS","FM ENV A","FM ENV B","FM TRG A","FM TRG B"};base=PN[U.tab%7];}
@@ -722,7 +740,7 @@ static void screen(void){char b[40];
  char t[40],r[24];strcpy(t,base);r[0]=0;if(nt>1)sprintf(r,"%d/%d",act+1,nt);
  if(U.scr==S_LFO)sprintf(t,W.mid?"CC LFO%d":"LFO%d",U.lfo+1);
  if(U.scr==S_FX)sprintf(r,"F%d",U.tab+1);
- if(U.scr==S_SET){static const char *SN[6]={"AUDIO","MIDI","SPEAKER","USB","COLOR","SEQ"};strcpy(t,"SETTINGS");sprintf(r,"%s %d/6",SN[U.tab%6],U.tab+1);}
+ if(U.scr==S_SET){static const char *SN[7]={"AUDIO","MIDI","SPEAKER","USB","COLOR","SEQ","MIDI IN"};strcpy(t,"SETTINGS");sprintf(r,"%s %d/7",SN[U.tab%7],U.tab+1);}
  if(U.scr==S_SPG||U.scr==S_GRID)sprintf(r,"%d/%d",vp()+1,W.p[P_GPG]);
  if(U.scr==S_PTN){sprintf(t,"PATTERN %c%02d",'A'+W.bank,W.slot+1);}if(U.scr==S_BANK)sprintf(r,"%c",'A'+W.bank);
  if(U.scr==S_NOTE&&U.tc&&!U.tab){strcpy(t,"RETRIG");strcpy(r,"EDIT");}
@@ -803,13 +821,14 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
     if (U.save_t0 && !(U.hb&(1u<<8)) && (worm_ui_now + 1u - U.save_t0) > 2000u) {   /* HOME+SAVE 2 с — режим обновления (app.c), пресет не пишем */
         U.save_t0=0;U.save_long=1;U.confirm=0;
         if(U.scr==S_SAV)to(U.prev);
-        say_save(MK_PRS,U.pre,120,worm_preset_save_cur(U.pre));worm_full_redraw=1;
+        if(W.run){sv_pend|=4;sv_pre=(int8_t)U.pre;say(MK_WAIT,0,80);}else say_save(MK_PRS,U.pre,120,worm_preset_save_cur(U.pre));worm_full_redraw=1;
     }
     pat_apply_due();
     if ((U.scr == S_FLT || U.scr == S_ENV) && drum_trk()) { to(S_NOTE); worm_full_redraw = 1; }   /* ударные: FILTER и ENV закрыты */   /* дорожка стала ударной (паттерн, пресет, смена дорожки): FILTER закрыт */
     if (ui_rec_t0 && !ui_rec_live && !lm_on && (worm_ui_now + 1u - ui_rec_t0) > REC_HOLD_MS) {   /* REC удержан: защёлкнуть запись на лету */
         ui_rec_live = 1; ui_rec_arm = 1; ui_rec_auto = !U.rec; U.live = 1; if (!U.rec) { U.rec = 1; worm_cursor_run(1); }
         if (!W.run) { U.sel = -1; worm_play(); } worm_full_redraw = 1; }
+    if (!W.run && (sv_pend || bank_pend >= 0)) flash_pending();   /* отложенные SAVE / пресет / смена банка */
     if (proj_pend && !W.run) { proj_pend = 0; worm_store_proj_save(); }   /* отложенная запись настроек GLO (COLOR / PAGE DUP) */
     if (lm_on) { lm_tick(); if (worm_lm_dirty && !W.run) worm_store_lm_save(); }
     if (U.scr == S_MT && U.hold < 0 && U.hold_k < 0) { U.scr = U.mt_prev; U.tab = U.mt_tab; worm_full_redraw = 1; }   /* MICROTIMING: окно живёт, пока зажат триггер */
@@ -874,7 +893,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
         }
         /* при удержании OP: страницы на белых клавишах — активная «дышит», неактивные тускло */
         if (U.hold_op) {
-            int ntab = (U.scr == S_LFO) ? NLFO : (U.scr == S_OSC) ? osc_nt() : (U.scr == S_FLT) ? 4 : (U.scr == S_SET) ? 6 : (U.scr == S_AMP || U.scr == S_FX) ? 3 : (U.scr == S_NOTE && !W.mid) ? 3 : 2;
+            int ntab = (U.scr == S_LFO) ? NLFO : (U.scr == S_OSC) ? osc_nt() : (U.scr == S_FLT) ? 4 : (U.scr == S_SET) ? 7 : (U.scr == S_AMP || U.scr == S_FX || U.scr == S_ENV) ? 3 : (U.scr == S_NOTE && !W.mid) ? 3 : 2;
             int act = U.scr == S_LFO ? U.lfo : U.scr == S_ENV ? U.env : U.tab;
             if (U.scr == S_ARP) ntab = W.mid ? 1 : 2;
             if (U.scr == S_SPG) { ntab = W.p[P_GPG]; act = vp(); }   /* SEQ удержан: страницы секвенсора, активная дышит */
@@ -893,7 +912,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
                 if (PT()->s[v0 + m].on) k |= 1u << i;
                 if (W.run && W.cur == v0 + m) k |= 1u << i;
             }
-            if (W.p[P_GPG] > 1) {                    /* MONO / POLY = страница назад / вперёд: горит, пока есть куда листать */
+            if (W.p[P_GPG] > 1 && !U.live) {         /* MONO / POLY = страница назад / вперёд: горит, пока есть куда листать */
                 if (vp() > 0) k |= 1u << KEY_MONO; else dk |= 1u << KEY_MONO;
                 if (vp() < W.p[P_GPG] - 1) k |= 1u << KEY_POLY; else dk |= 1u << KEY_POLY;
             }
@@ -972,7 +991,7 @@ static void proj_save_later(void){if(W.run)proj_pend=1;else{proj_pend=0;worm_sto
 static void to(int s){if(U.scr!=s){confirm_cancel();U.scr=s;U.tab=0;U.mt_home=0;}}   /* уход с экрана отменяет его неподтверждённый выбор (GLO, SAVE, ALGO) */
 static void open_pick(int s){if(U.scr!=S_PTN&&U.scr!=S_BANK)U.pick_prev=U.scr;to(s);U.pick_t0=worm_ui_now;U.hold_op=0;U.hold_op_t=-1;worm_full_redraw=1;}
 static void pick_touch(void){U.pick_t0=worm_ui_now;}   /* любое действие в выборе продлевает 10 с */
-static int ntabs(void){switch(U.scr){case S_SPG:return W.p[P_GPG];case S_NOTE:return W.mid?2:3;   /* 3-я вкладка NOTE TRIG = SCALE / ROOT / QUANT / TRANSP */case S_ENV:return 3;case S_AMP:return 3;case S_FX:return 3;case S_FLT:return 4;case S_OSC:return osc_nt();case S_LFO:return NLFO;case S_SET:return 6;case S_MID:case S_MCC:return 2;case S_ARP:return W.mid?1:2;}return 0;}
+static int ntabs(void){switch(U.scr){case S_SPG:return W.p[P_GPG];case S_NOTE:return W.mid?2:3;   /* 3-я вкладка NOTE TRIG = SCALE / ROOT / QUANT / TRANSP */case S_ENV:return 3;case S_AMP:return 3;case S_FX:return 3;case S_FLT:return 4;case S_OSC:return osc_nt();case S_LFO:return NLFO;case S_SET:return 7;case S_MID:case S_MCC:return 2;case S_ARP:return W.mid?1:2;}return 0;}
 static void knob(int j,int d){int w[4];widgets(w);int id=w[j];if(id<0)return;const pinfo_t *pi=&worm_pinfo[id];int st=(id==P_GLN||id==P_GST||id==P_GMT||pi->fmt==F_LIST)?1:((pi->mx-pi->mn)/64>1?(pi->mx-pi->mn)/64:1);
  if(id>=P_L0D&&id<P_L0D+NLFO*9&&(id-P_L0D)%9==1&&val(id+4))st=19;
  if(id>=NP){if(pi->fmt==F_OFFN||pi->fmt==F_PGM||pi->mx-pi->mn<=64)st=1;if(id>=P_M0C&&id<P_M0C+NMLANE*7&&(id-P_M0C)%7==3&&val(id+2))st=19;}   /* MIDI: номера/каналы по 1, SYNC-деления по одному */   /* SYNC вкл: один клик = одно деление */
@@ -1015,16 +1034,16 @@ void worm_ui_enc(int id,int d){if(U.tc)U.tc_t0=worm_ui_now;   /* кручени�
     U.lk=1;U.pre_step=1;}
    else{U.pre=q;U.pre_step=0;worm_preset_load(W.p,q);worm_trk_sync();}
    U.pshow=q;U.pre_t0=worm_ui_now;if(U.scr!=S_PRE){U.scr=S_PRE;U.tab=0;}worm_full_redraw=1;return;}
- if(U.scr==S_SAV)U.sav_yes^=1;else if(U.scr==S_SET){if(U.tab==2){int m=d>0?1:0;U.pending_usb=m;U.confirm=(m==W.usb_local)?0:9;}   /* SPEAKER: SELECT выбирает, OCT+ применяет */else if(U.tab==3){int m=(U.confirm==5?U.pending_usb:W.usb_mode)+(d>0?1:-1);if(m<0)m=0;if(m>1)m=1;U.pending_usb=m;U.confirm=(m==W.usb_mode)?0:5;}   /* USB-режим: SELECT выбирает, OCT+ применяет */else if(U.tab==5){int m=(U.confirm==8?U.pending_usb:W.pg_nodup)+(d>0?1:-1);if(m<0)m=0;if(m>1)m=1;U.pending_usb=m;U.confirm=(m==W.pg_nodup)?0:8;}   /* PAGE DUP: SELECT выбирает, OCT+ применяет */else if(U.tab==4){if(U.confirm!=7)col_old=W.theme;int c=W.theme+d;if(c<0)c=0;if(c>3)c=3;W.theme=(int8_t)c;U.pending_col=c;U.confirm=(c==col_old)?0:7;worm_full_redraw=1;}   /* COLOR: SELECT выбирает схему, OCT+ применяет */else if(U.tab){int h=(U.confirm==4?U.pending_usb:W.usb_host)+(d>0?1:-1);if(h<0)h=0;if(h>1)h=1;U.pending_usb=h;U.confirm=(h==W.usb_host)?0:4;}   /* режим USB MIDI: выбор ручкой, применяется по OCT+ */else{int o=(U.confirm==3?U.pending_usb:W.usb_out)+d;if(o<0)o=0;if(o>3)o=3;U.pending_usb=o;U.confirm=(o==W.usb_out)?0:3;}}   /* USB-выход: выбор ручкой, применяется только по OCT+ (OCT- / возврат на текущий = отмена) */else if(U.scr==S_BANK){set_bank((W.bank+d+NBANK)&(NBANK-1));pick_touch();}else if(U.scr==S_PTN){int base=pend_pat>=0?pend_pat:W.slot;pat_request((base+d+NPAT)%NPAT);pick_touch();}
+ if(U.scr==S_SAV)U.sav_yes^=1;else if(U.scr==S_SET){if(U.tab==2){int m=d>0?1:0;U.pending_usb=m;U.confirm=(m==W.usb_local)?0:9;}   /* SPEAKER: SELECT выбирает, OCT+ применяет */else if(U.tab==3){int m=(U.confirm==5?U.pending_usb:W.usb_mode)+(d>0?1:-1);if(m<0)m=0;if(m>1)m=1;U.pending_usb=m;U.confirm=(m==W.usb_mode)?0:5;}   /* USB-режим: SELECT выбирает, OCT+ применяет */else if(U.tab==5){int m=(U.confirm==8?U.pending_usb:W.pg_nodup)+(d>0?1:-1);if(m<0)m=0;if(m>1)m=1;U.pending_usb=m;U.confirm=(m==W.pg_nodup)?0:8;}   /* PAGE DUP: SELECT выбирает, OCT+ применяет */else if(U.tab==4){if(U.confirm!=7)col_old=W.theme;int c=W.theme+d;if(c<0)c=0;if(c>3)c=3;W.theme=(int8_t)c;U.pending_col=c;U.confirm=(c==col_old)?0:7;worm_full_redraw=1;}   /* COLOR: SELECT выбирает схему, OCT+ применяет */else if(U.tab==6){int m=(U.confirm==10?U.pending_usb:W.midi_in_ch)+(d>0?1:-1);if(m<0)m=0;if(m>1)m=1;U.pending_usb=m;U.confirm=(m==W.midi_in_ch)?0:10;}   /* MIDI IN: выбранный трек / по каналу, применяется по OCT+ */else if(U.tab){int h=(U.confirm==4?U.pending_usb:W.usb_host)+(d>0?1:-1);if(h<0)h=0;if(h>1)h=1;U.pending_usb=h;U.confirm=(h==W.usb_host)?0:4;}   /* режим USB MIDI: выбор ручкой, применяется по OCT+ */else{int o=(U.confirm==3?U.pending_usb:W.usb_out)+d;if(o<0)o=0;if(o>3)o=3;U.pending_usb=o;U.confirm=(o==W.usb_out)?0:3;}}   /* USB-выход: выбор ручкой, применяется только по OCT+ (OCT- / возврат на текущий = отмена) */else if(U.scr==S_BANK){set_bank((W.bank+d+NBANK)&(NBANK-1));pick_touch();}else if(U.scr==S_PTN){int base=pend_pat>=0?pend_pat:W.slot;pat_request((base+d+NPAT)%NPAT);pick_touch();}
  else if(U.scr==S_MET){d=enc_rate(4,-1,d,520);W.bpm+=d*.5f;if(W.bpm<40)W.bpm=40;if(W.bpm>300)W.bpm=300;}else if(W.mid){int c=W.p[P_MVL];d=enc_rate(4,-2,d,64);setv(P_MVL,(c<0?100:c)+d*2);}else{d=enc_rate(4,-2,d,64);setv(P_C0L+U.chan,W.p[P_C0L+U.chan]+d*2);}}   /* MIDI-дорожка: SELECT = VOL (CC7) */
 static void put(step_t *s,int n){s->on=1;worm_step_init(s);s->note=n;s->vel=100;}   /* наигранная нота: velocity реального нажатия, не наследует VEL из NOTE TRIG */
 
 /* OP1-OP4 -> меню (страница синтеза). OP5/OP6 и PIT/GLO/MONO/POLY больше не открывают меню:
  * страницы переключаются удержанием OP + белая клавиша.
- * OP3 (AMP): повторное нажатие переключает AMP1 <-> AMP2 (SEND). */
+ * OP3 (AMP): вкладки — удержание OP3 + белая клавиша (повторный клик ничего не листает). */
 static void op_menu(int j){if(j==3&&drum_trk())return;static const int S[4]={S_NOTE,S_OSC,S_AMP,S_FLT},M[4]={S_NOTE,S_MID,S_MCC,S_EUCL};   /* MIDI-дорожка: OP1 NOTE, OP2 MIDI, OP3 CC, OP4 EUCLID */
  if(W.mid&&j<4){to(M[j]);return;}
- if(j<4){if(j==2&&U.scr==S_AMP){U.tab=(U.tab+1)%3;return;}to(S[j]);return;}}
+ if(j<4){to(S[j]);return;}}   /* вкладки OSC/AMP/FLT — только удержание кнопки + белая клавиша; повторный клик ничего не листает */
 
 /* --- модель секвенсора (по спецификации) ---
  * 1 голос = 1 секвенция. 2 режима:
@@ -1123,13 +1142,14 @@ void worm_ui_button(int b,int dn){
   if(b==13){U.hb&=~(1u<<13);return;}
   if(b==8){if(dn){lm_chan=!lm_chan;worm_full_redraw=1;}return;}   /* HOME: защёлка каналов/мьютов; повторное нажатие — обратно */
   if((b==0||b==1)&&dn&&!U.confirm){if(U.scr==S_LMAC){lm_set_t *S=worm_lm_active();int t=S->trk[lm_sel]+(b?1:-1);if(t<-1)t=NTRK+NMTRK-1;if(t>=NTRK+NMTRK)t=-1;S->trk[lm_sel]=(int8_t)t;if(!worm_lm_own)worm_lm_dirty=1;}
-   else if(U.scr==S_LIVE){set_bank((W.bank+(b?1:-1)+NBANK)&(NBANK-1));lm_pend=-1;lm_age=0;}return;}}
+   else if(U.scr==S_LIVE){set_bank_safe((W.bank+(b?1:-1)+NBANK)&(NBANK-1));lm_pend=-1;lm_age=0;}return;}}
  if(dn&&U.tc)U.tc_t0=worm_ui_now;                       /* нажатие продлевает Trig Condition */
  /* кнопки меню со страницами (FX/ENV/LFO): удержание -> hold_op (показать страницы на белых клавишах) */
+ if(b==7&&!dn&&glo_back){glo_back=0;if(!U.hold_op&&U.scr==S_SET){confirm_cancel();U.scr=U.set_prev;U.tab=U.set_tab;worm_full_redraw=1;}}   /* GLO: короткое повторное нажатие (при отпускании) - назад на прежнее меню; удержание остаётся для страниц */
  if(b==2||b==4||b==5||b==7||b==10||b==11){ if(!dn){U.hold_op=0;U.hold_op_t=-1;} }
  /* LFO: короткое нажатие — меню LFO (при отпускании); удержание ~0.5 c — LFO MAP в текущем меню (меню НЕ открывается) */
- if(b==5){ if(dn){U.lfo_hold_t=worm_ui_now+1u;}
-  else{int tap=U.lfo_hold_t!=0&&!U.map;U.lfo_hold_t=0;if(U.map){U.map=0;worm_full_redraw=1;}else if(tap){if(U.scr==S_LFO)U.lfo=(U.lfo+1)&(NLFO-1);else to(S_LFO);}}   /* повторное нажатие в меню LFO — следующий LFO (1..8) */
+ if(b==5){ if(dn){U.lfo_hold_t=worm_ui_now+1u;if(U.scr==S_LFO)U.hold_op_t=0;}   /* в меню LFO удержание показывает 1..8 на белых клавишах (как у других меню) */
+  else{int tap=U.lfo_hold_t!=0&&!U.map;U.lfo_hold_t=0;if(U.map){U.map=0;worm_full_redraw=1;}else if(tap){if(U.scr!=S_LFO)to(S_LFO);}}   /* короткое нажатие открывает меню LFO; сам LFO 1..8 — удержание LFO + белая клавиша, повторный клик ничего не листает */
   return; }
  if(b==6&&!dn){int t=U.edit_hold_t;U.edit_hold_t=0;if(t&&!U.edit_used&&!U.edit_long)open_pick(S_PTN);U.edit_long=0;return;}   /* короткое нажатие EDIT (< 2 с) -> выбор паттерна */
  if(b==3&&!dn){U.sel_k=0;return;}   /* SEL больше не нужно держать: VOICES остаётся открытым до следующего нажатия */
@@ -1157,9 +1177,9 @@ void worm_ui_button(int b,int dn){
   case 2: /* FX — настройка эффектов (удержание: страницы) */
    if(W.mid)break;   /* у MIDI-дорожки нет звука */
    to(S_FX);U.hold_op_t=0;break;
-  case 4: /* ENV — Envelope; повторное нажатие: OSC1 ENV <-> OSC2 ENV (ENV фильтров — на страницах FLT) */
+  case 4: /* ENV — Envelope; страницы OSC1 / OSC2 / FREE — удержание ENV + белая клавиша (ENV фильтров — на страницах FLT) */
    if(W.mid||drum_trk())break;   /* FM-DRUM / MD: ENV голоса нет (огибающая — в движке), кнопка неактивна */
-   if(U.scr==S_ENV)U.env=(U.env+1)%3;else {to(S_ENV);U.env=0;}
+   if(U.scr!=S_ENV){to(S_ENV);U.env=0;}   /* страницы ENV (OSC1 / OSC2 / FREE) — удержание ENV + белая клавиша; повторный клик ничего не листает */
    U.hold_op_t=0;break;
   case 6: /* EDIT — в REC: Trig Condition; вне REC: банки паттернов (короткое нажатие). Удержание ~0.5 c -> паттерны (S_PTN). EDIT+GLO: очистить automation трека; EDIT+OCT-: очистить automation меню */
    U.edit_hold_t=worm_ui_now+1u;U.edit_used=0;U.edit_long=0;   /* начало удержания EDIT: отпустили раньше 2 с -> паттерны, 2 с -> банки */
@@ -1169,7 +1189,7 @@ void worm_ui_button(int b,int dn){
    break;   /* паттерны/банки откроются при отпускании (короткое) или через 2 с удержания */
   case 7: /* GLO — глобальные настройки: AUDIO (Output) / MIDI (пусто); страницы — как у других меню (удержание) */
    if(U.hb&(1u<<6))break;   /* EDIT+GLO — очистка automation, не меню */
-   if(U.scr!=S_SET){U.set_prev=U.scr;U.set_tab=U.tab;}to(S_SET);U.hold_op_t=0;break;
+   glo_back=(U.scr==S_SET);if(U.scr!=S_SET){U.set_prev=U.scr;U.set_tab=U.tab;}to(S_SET);U.hold_op_t=0;break;
   case 10: /* ARP — настройка арпеджио (удержание: страницы; звуковой ARP: стр. 2 = ARP>MIDI) */
    to(S_ARP);U.hold_op_t=0;break;
   case 3: /* SEL: нажатие открывает VOICES (каналы), повторное — назад; в VOICES белые клавиши выбирают канал, HOME+клавиша — MUTE */
@@ -1186,14 +1206,15 @@ void worm_ui_button(int b,int dn){
     if(b==0&&U.confirm==7){W.theme=(int8_t)col_old;worm_full_redraw=1;}   /* COLOR: отмена — вернуть прежнюю схему */
     if(b==1){ /* OCT+ = ДА/применить */
      if(U.confirm==1){setv(P_OA,U.pending_oa);to(S_OSC);}  /* применить алгоритм */
-     else if(U.confirm==6){say_save(MK_BANK,W.bank,80,worm_store_bank_save(W.bank));}   /* HOME+SAVE: только банк */
+     else if(U.confirm==6){if(W.run){sv_pend|=2;say(MK_WAIT,0,80);}else say_save(MK_BANK,W.bank,80,worm_store_bank_save(W.bank));}   /* HOME+SAVE: только банк */
      else if(U.confirm==7){W.theme=(int8_t)U.pending_col;proj_save_later();worm_full_redraw=1;}   /* COLOR: применить схему и запомнить в проекте */
       else if(U.confirm==8){W.pg_nodup=(int8_t)U.pending_usb;proj_save_later();}   /* PAGE DUP: применить и запомнить в проекте */
      else if(U.confirm==9){W.usb_local=(int8_t)U.pending_usb;}   /* SPEAKER: MUTED WHEN USB / ALWAYS ON */
+     else if(U.confirm==10){W.midi_in_ch=(int8_t)U.pending_usb;for(int t=0;t<NTRK;t++)worm_synth_off_trk(t);proj_save_later();}   /* MIDI IN: выбранный трек / по каналу; отпустить ноты, зависшие в старом режиме */
      else if(U.confirm==5){W.usb_mode=(int8_t)U.pending_usb;}   /* USB: MASS STORAGE / AUDIO+MIDI (переключение в app.c) */
      else if(U.confirm==4){W.usb_host=(int8_t)U.pending_usb;}   /* USB MIDI: COMPUTER / EXTERNAL (хост) */
      else if(U.confirm==3){W.usb_out=(int8_t)U.pending_usb;}   /* переключить USB-аудио выход (MASTER / TRK 1-3 / TRK 4-6 / FX) */
-     else {int rc=worm_store_bank_save(W.bank);worm_store_proj_save();say_save(MK_PAT,W.bank*NPAT+W.slot,80,rc);}   /* сохранить паттерн + настройки треков/BPM */
+     else if(W.run){sv_pend|=1;say(MK_WAIT,0,80);}else {int rc=worm_store_bank_save(W.bank);worm_store_proj_save();say_save(MK_PAT,W.bank*NPAT+W.slot,80,rc);}   /* сохранить паттерн + настройки треков/BPM */
     }
     if(U.scr==S_SET){U.scr=U.set_prev;U.tab=U.set_tab;worm_full_redraw=1;}   /* GLO: OCT+ применить / OCT- отмена -> сразу назад на последнее меню */
     if(U.scr==S_SAV||U.scr==S_ALG)to(b==1&&U.confirm==1?S_OSC:U.prev);   /* закрыть диалог */
@@ -1261,7 +1282,7 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
   /* иначе — обычная чёрная нота (режим синтезатора) */
   if(!U.rec){U.lv[i]=n;worm_live_on(n,100);}
   return;}
- if(U.rec&&(i==KEY_MONO||i==KEY_POLY)){ /* REC: MONO = страница шагов назад, POLY = вперёд — «на горячую», в том числе при зажатом шаге */
+ if(U.rec&&!U.live&&(i==KEY_MONO||i==KEY_POLY)){ /* STEP SEQUENCER (не Live Record: там чёрные клавиши не листают страницы): MONO = страница шагов назад, POLY = вперёд — «на горячую», в том числе при зажатом шаге */
   if(dn){int pg=W.p[P_GPG],v=vp()+1+(i==KEY_POLY?1:-1);if(v<1)v=1;if(v>pg)v=pg;
    if(v!=vp()+1){setv(P_GVP,v);if(U.hold>=0)U.lk=1;worm_full_redraw=1;}}   /* U.lk: отпускание зажатого шага после смены страницы не переключает триггер */
   return;}
@@ -1269,7 +1290,7 @@ void worm_ui_key(int i,int dn){int n=53+i+12*U.oct;int m=krole(i);
   if(!U.rec){U.lv[i]=n;worm_live_on(n,100);}
   return;}
  if(U.scr==S_BANK||U.scr==S_PTN){ /* белые клавиши: банки (0..7) / паттерны (0..15) — моментальное переключение */
-  if(U.scr==S_BANK&&m>=0&&m<NBANK){set_bank(m);to(U.pick_prev);worm_full_redraw=1;return;}   /* банк: сразу, и назад в меню */
+  if(U.scr==S_BANK&&m>=0&&m<NBANK){set_bank_safe(m);to(U.pick_prev);worm_full_redraw=1;return;}   /* банк: сразу, и назад в меню */
   if(U.scr==S_PTN&&m>=0&&m<NPAT){ui_phold=m;ui_pact=0;pick_touch();return;}   /* паттерн: удержание + OP6/PIT/GLO2 = COPY/PASTE/CLEAR; отпускание без них — выбор (в очередь до границы такта) */
   pick_touch();return;}
  if(U.hold_op){ /* удержание OP: белая клавиша переключает страницу (как раньше PIT/GLO/MONO/POLY) */

@@ -230,21 +230,35 @@ static void pd_hit(pend_t *P){int v=(P->vq+128)>>8;if(v<1)v=1;if(v>127)v=127;
  if(P->rleft>0){P->rleft--;P->hit=1;P->act=1;P->vq+=P->rvd;P->due+=(uint32_t)P->rint;if(LATE(P->due))P->due=NOW+1u;}else{P->act=0;P->hit=0;}}
 
 /* Живые ноты и транспорт приходят из главного цикла (UI, MIDI-вход) -> SPSC-очередь, разбирается в начале worm_render (аудио-поток). */
-typedef struct { uint8_t on,note,vel; } lvq_t;
+typedef struct { uint8_t on,note,vel,ch; } lvq_t;   /* ch 0xFF = выбранный трек (клавиши/UI), 0..NTRK-1 = MIDI IN по каналу */
 #define NLVQ 32
 static lvq_t LVQ[NLVQ]; static volatile uint8_t lvq_h,lvq_r; static volatile uint8_t tr_req;   /* tr_req: 1 = PLAY, 2 = STOP */
 static void live_on_now(int note,int vel);static void live_off_now(int note);static void play_now(void);static void stop_now(void);
-static int lvq_push(int on,int note,int vel){uint8_t h=lvq_h,n=(uint8_t)((h+1)&(NLVQ-1));if(n==lvq_r)return 0;
- LVQ[h].on=(uint8_t)on;LVQ[h].note=(uint8_t)note;LVQ[h].vel=(uint8_t)vel;lvq_h=n;return 1;}
+static void live_on_ch_now(int ch,int note,int vel);static void live_off_ch_now(int ch,int note);
+static __attribute__((noinline)) int lvq_push(int on,int note,int vel,int ch){uint8_t h=lvq_h,n=(uint8_t)((h+1)&(NLVQ-1));if(n==lvq_r)return 0;
+ LVQ[h].on=(uint8_t)on;LVQ[h].note=(uint8_t)note;LVQ[h].vel=(uint8_t)vel;LVQ[h].ch=(uint8_t)ch;lvq_h=n;return 1;}
 static void seq_drain(void){uint8_t r=tr_req;if(r){tr_req=0;if(r==1)play_now();else stop_now();}
- while(lvq_r!=lvq_h){lvq_t q=LVQ[lvq_r];lvq_r=(uint8_t)((lvq_r+1)&(NLVQ-1));if(q.on)live_on_now(q.note,q.vel);else live_off_now(q.note);}}
-int worm_live_on(int note,int vel){if(!lvq_push(1,note,vel))live_on_now(note,vel);return 0;}
-void worm_live_off(int note){if(!lvq_push(0,note,0))live_off_now(note);}
+ while(lvq_r!=lvq_h){lvq_t q=LVQ[lvq_r];lvq_r=(uint8_t)((lvq_r+1)&(NLVQ-1));
+  if(q.ch==0xFF){if(q.on)live_on_now(q.note,q.vel);else live_off_now(q.note);}
+  else if(q.on)live_on_ch_now(q.ch,q.note,q.vel);else live_off_ch_now(q.ch,q.note);}}
+/* MIDI IN: по умолчанию (W.midi_in_ch != 0) — канал = трек; SELECTED TRACK — выбранный звуковой трек.
+ * Внешний вход (ch >= 0) никогда не уходит в M1-M4: они только выход, иначе компьютер/DAW, вернувший
+ * ноту обратно, замыкает петлю MIDI IN -> MIDI OUT -> MIDI IN. Клавиши/UI (ch < 0) по-прежнему играют
+ * выбранный трек, включая M1-M4. */
+int worm_live_on(int note,int vel){return worm_live_on_ch(-1,note,vel);}
+void worm_live_off(int note){worm_live_off_ch(-1,note);}
+__attribute__((noinline)) int worm_live_on_ch(int ch,int note,int vel){int r=0;if(ch<0)ch=0xFF;else if(W.midi_in_ch){if(ch>=NTRK)return -1;r=ch;}else if(W.mid)return -1;else ch=0xFF;
+ if(!lvq_push(1,note,vel,(uint8_t)ch)){if(ch==0xFF)live_on_now(note,vel);else live_on_ch_now(ch,note,vel);}return r;}
+__attribute__((noinline)) void worm_live_off_ch(int ch,int note){if(ch<0)ch=0xFF;else if(W.midi_in_ch){if(ch>=NTRK)return;}else if(W.mid)return;else ch=0xFF;
+ if(!lvq_push(0,note,0,(uint8_t)ch)){if(ch==0xFF)live_off_now(note);else live_off_ch_now(ch,note);}}
 static void live_on_now(int note,int vel){if(W.mid){worm_midi_live(1,note,vel);return;}   /* выбрана MIDI-дорожка: живая нота уходит в MIDI */
  if(W.p[P_ARM]){arp_note(note);if(arp_n==1){arp_idx=0;arp_dir=1;arp_set=0;arp_cnt=0;arp_tick();}return;}   /* первая нота — сразу первый шаг арпеджио (с гейтом, не держится); следующие — по таймеру */
  fire(note,vel,-1,W.tr[W.pat].p,W.pat,1);}
 static void live_off_now(int note){if(W.mid){worm_midi_live(0,note,0);return;}
  if(W.p[P_ARM])arp_drop(note);worm_synth_note_off_lv(note);if(W.p[P_AMO])worm_midi_release(W.p[P_AMO]-1,note);}
+/* MIDI IN по каналу: нота играет свой трек (T1-T6 = CH1-6), без выбора дорожки и без арпеджио; M1-M4 — только выход. */
+static void live_on_ch_now(int ch,int note,int vel){fire(note,vel,-1,W.tr[ch].p,ch,1);}
+static void live_off_ch_now(int ch,int note){worm_synth_note_off_lv_trk(note,ch);}
 /* MUTE трека: 1 = заглушить (не триггерить новые, погасить звучащие голоса), 0 = включить */
 void worm_trk_mute(int t,int on){if(t<0||t>=NTRK)return;W.tr[t].mute=(int16_t)(on?1:0);
  if(on)worm_synth_off_trk(t);}   /* погасить звучащие голоса трека */
@@ -298,7 +312,7 @@ static void stop_now(void){W.run=0;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();
 void worm_play(void){tr_req=1;}   /* выполнится в начале следующего блока рендера (аудио-поток) */
 void worm_stop(void){tr_req=2;}
 void worm_cursor_run(int on){W.cur_run=on;if(on){if(W.mid){worm_midi_cursor(1);}else{trk_reset(W.pat);W.cur=TS[W.pat].pos;}}else if(!W.run)W.cur=-1;}
-void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;W.pg_nodup=1;   /* спикер/наушники по умолчанию ALWAYS ON; PAGE DUP по умолчанию OFF; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
+void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;W.pg_nodup=1;W.midi_in_ch=1;   /* спикер/наушники по умолчанию ALWAYS ON; PAGE DUP по умолчанию OFF; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
  worm_patch_default(W.p);W.bpm=132.f;bpm_c=0.f;q16=0.f;bpm_sync();
  for(int t=0;t<NTRK;t++){worm_patch_default(W.tr[t].p);
   W.tr[t].len=W.p[P_GLN];W.tr[t].dir=W.p[P_GDR];W.tr[t].spd=W.p[P_GSX];W.tr[t].swg=W.p[P_GSW];W.tr[t].pg=W.p[P_GPG];W.tr[t].vp=W.p[P_GVP];TS[t].pd=1;}

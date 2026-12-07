@@ -113,6 +113,18 @@ void fm1_uac_stats(uint32_t *und, uint32_t *miss, uint32_t *max_us)   /* for an 
     *max_us = fm1b_dbg.max_us;
 }
 
+/* USB-audio ring / packet counters beyond UND and MISS, for an app's on-screen diagnostics (M-WORM METER) */
+void fm1_uac_stats2(uint32_t *ovr, uint32_t *late, uint32_t *stall)
+{
+#if FELUCCA_UAC
+    *ovr = uac.overruns;
+    *stall = uac.stalls;
+#else
+    *ovr = *stall = 0;
+#endif
+    *late = fm1b_dbg.late;
+}
+
 void fm1_alnk0_irq(void)                            /* via isr_alnk0 (hal/fm1_isr.S) */
 {
     uint8_t p = fm1_audio_pending();

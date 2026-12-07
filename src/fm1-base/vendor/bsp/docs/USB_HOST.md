@@ -49,8 +49,13 @@ mode without touching host DMA. USB device audio services stay gated by `usb.up`
 Full-speed USB MIDI 1.0 streaming interfaces, bulk or interrupt IN and/or OUT, are
 supported, directly or behind one hub (up to seven ports). The first usable
 interface/alternate setting wins; its endpoints share one device address. Endpoint
-packets are at most 64 bytes. Configuration descriptors are read up to 320 bytes.
+packets are at most 64 bytes; a bulk endpoint that declares the high-speed size (512) is accepted and
+clamped to 64. Configuration descriptors are read up to 320 bytes.
 Output-only synths and input-only controllers are supported.
+
+A device that does not answer the first request after the bus reset (some, such as the SK-16, need about a
+second before their USB is up) is reset and asked again up to four times, with a growing pause, before
+NO MIDI is reported.
 
 The PHY setup does not supply 5 V VBUS. Use a powered hub or powered adapter. USB-C
 CC wiring and power negotiation depend on the board and adapter. Low-speed devices,

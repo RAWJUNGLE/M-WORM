@@ -241,7 +241,8 @@ int worm_synth_note_on_v(const int16_t *eff, int note, int vel, int gate, int tr
 int worm_synth_note_on(const int16_t *eff, int note, int vel, int gate) { return worm_synth_note_on_v(eff, note, vel, gate, 0, 1, -1); }
 static int is_drum(const voice_t *v) { return v->e[P_OA] == ALGO_FD || v->e[P_OA] == ALGO_MD; }   /* ударные — one-shot: отпускание ноты их не обрывает */
 void worm_synth_note_off(int i) { if (i >= 0 && i < NVOICE && V[i].act && !V[i].rel && !is_drum(&V[i])) rel_voice(&V[i]); }
-void worm_synth_note_off_lv(int note) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv == note && !is_drum(&V[i])) rel_voice(&V[i]); }
+__attribute__((noinline)) void worm_synth_note_off_lv_trk(int note, int trk) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv == note && (trk < 0 || V[i].trk == trk) && !is_drum(&V[i])) rel_voice(&V[i]); }
+void worm_synth_note_off_lv(int note) { worm_synth_note_off_lv_trk(note, -1); }
 void worm_synth_off_trk(int t) { for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) worm_synth_note_off(i); }
 int worm_synth_active(int v) { return v >= 0 && v < NVOICE ? V[v].act : 0; }
 int worm_synth_active_trk(int t) { int n = 0; for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) n++; return n; }

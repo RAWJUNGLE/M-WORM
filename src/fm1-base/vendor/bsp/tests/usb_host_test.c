@@ -720,6 +720,22 @@ static void test_keyboard(int via_hub)
     assert(midi_in_q[(mi_r + 2) % MQ] == 0x7F409109u);  /* the cable bits are gone */
     assert(uh.pkts == 4 && uh.events == 3);
 
+    /* the SK-16 mirrors each event on cable 0 and cable 1 inside one packet: one note, not two */
+    mi_r = mi_w = 0;
+    uh.pkts = uh.events = 0;
+    {
+        uint8_t *q = rx_q[rx_head % 8];
+        q[0] = 0x09; q[1] = 0x90; q[2] = 0x3C; q[3] = 0x64;       /* cable 0: note on ch1 60 100 */
+        q[4] = 0x19; q[5] = 0x90; q[6] = 0x3C; q[7] = 0x64;       /* cable 1: the same bytes */
+        q[8] = 0x08; q[9] = 0x80; q[10] = 0x3C; q[11] = 0x40;     /* cable 0: note off */
+        q[12] = 0x18; q[13] = 0x80; q[14] = 0x3C; q[15] = 0x40;   /* cable 1: its mirror */
+        rx_n[rx_head % 8] = 16;
+        rx_head++;
+    }
+    poll_n(4);
+    assert(mi_w - mi_r == 2 && uh.pkts == 1 && uh.events == 2);
+    assert(midi_in_q[mi_r % MQ] == 0x643C9009u && midi_in_q[(mi_r + 1) % MQ] == 0x403C8008u);
+
     /* a full ring holds the packet back instead of overflowing */
     mi_r = mi_w = 0;
     mi_w = MQ - 10u;                                    /* fewer than EP1_ROOM free */
@@ -730,6 +746,16 @@ static void test_keyboard(int via_hub)
     mi_r = mi_w;                                        /* the main loop drained it */
     poll_n(2);
     assert(mi_w == mi_r + 1u);
+    mi_r = mi_w;
+
+    /* an overflow is not sticky: once the app drains the ring, input works again */
+    mi_r = mi_w = 0;
+    for (uint32_t k = 0; k < MQ; k++)
+        assert(midi_enqueue(0x643C9009u, 1u));
+    assert(!midi_enqueue(0x643C9009u, 1u) && midi_in_overflow);   /* full: dropped and flagged */
+    assert(!midi_enqueue(0x643C9009u, 1u));                        /* still draining: dropped */
+    mi_r = mi_w;                                        /* the app caught up */
+    assert(midi_enqueue(0x643C9009u, 1u) && !midi_in_overflow);    /* admitted again */
     mi_r = mi_w;
 
     /* the cable goes: errors, then a fault the main loop recovers from */
@@ -867,6 +893,23 @@ static void test_idle_hub(int with_stick)
            with_stick ? "with a stick" : "empty");
 }
 
+static void test_slow_device(void)
+{
+    connect(KBD);
+    ep0_timeout = 1;                                  /* the first reset finds a device whose USB is not up yet (SK-16) */
+    host_on();
+    for (int k = 0; k < 400 && !uh.run; k++) {
+        fm1_ms += 20;
+        if (root_resets >= 1)
+            ep0_timeout = 0;                          /* ... and it answers from the second reset on */
+        usb_host_task(fm1_ms);
+    }
+    assert(uh.run && root_resets == 2 && uh.msg == UH_MSG_MIDI && !uh.tries);
+    uh.msg = 0;
+    usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
+    puts("USB host: a device that is not ready at the first reset is reset and probed again: OK");
+}
+
 static void test_failed_probe(void)
 {
     connect(-1);                                      /* a powered line with nothing answering EP0 */
@@ -881,7 +924,7 @@ static void test_failed_probe(void)
         usb_host_task(now);
         assert(fm1_ms == now && !uh.run && !uh.msg);
     }
-    assert(root_resets == 1 && host_attaches == 1 && setup_requests == requests);
+    assert(root_resets == UH_CONNECT_TRIES && host_attaches == 1 && setup_requests == requests);   /* reset and asked again, then waits for unplug/replug */
     usb_host_switch(0); usb_host_task(fm1_ms); uh.msg = 0;
 
     connect(HUB);
@@ -909,10 +952,11 @@ static void test_hub_synth_unplug(void)
     dev[HUB].port_en[3] = 0;
     dev[HUB].port_chg[3] |= 1;
     dev[KBD].present = 0;
+    midi_in_overflow = 1;                              /* a broken burst must be forgotten with the session */
     /* OUT errors while the root hub remains on the line. */
     for (uint32_t k = 0; k < UH_MAX_ERRORS; k++) { regs[1][17] = 4; usb_poll(); }
     assert(uh.fault && !uh.run && line_state == 2);
-    usb_host_task(fm1_ms); assert(!uh.fault && uh.msg == UH_MSG_LOST && mo_r == mo_w);
+    usb_host_task(fm1_ms); assert(!uh.fault && uh.msg == UH_MSG_LOST && mo_r == mo_w && !midi_in_overflow);
     uh.msg = 0;
     assert(!enumerate() && uh.msg == UH_MSG_NOMIDI);
     uh.msg = 0;
@@ -1012,6 +1056,11 @@ static void test_endpoint_selection(void)
     assert(!uh_parse_midi(d, sizeof d, &m));
     d[32] = 0; d[38] = 0;                             /* invalid packet size */
     assert(!uh_parse_midi(d, sizeof d, &m));
+    d[39] = 2;                                        /* 512: the high-speed bulk size, clamped to 64 */
+    assert(uh_parse_midi(d, sizeof d, &m) && m.alt == 2 && m.in_ep == 1 && m.in_mps == 64);
+    d[38] = 0x80; d[39] = 0;                          /* 128 is no bulk size at any speed */
+    assert(!uh_parse_midi(d, sizeof d, &m));
+    d[38] = 64;                                       /* restore */
     /* A receive-only controller rejects output; an output-only synth is still enumerated. */
     connect(KBD); kbd_cfg_len = build_kbd_cfg(kbd_cfg, 0);
     host_on(); assert(enumerate() && uh.in_ep && !uh.out_mps && !midi_out_try(0x643c9009u));
@@ -1084,6 +1133,7 @@ int main(void)
     test_no_midi();
     test_idle_hub(0);
     test_idle_hub(1);
+    test_slow_device();
     test_failed_probe();
     test_hub_synth_unplug();
     test_host_output(0);

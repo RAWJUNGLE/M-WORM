@@ -11,6 +11,9 @@
 #include "worm/worm.h"
 #include "worm/worm_wt.h"
 #if FM1B_USB_HOST
+extern volatile uint32_t fm1_uh_rx, fm1_uh_raw;   /* usb_host.c: packets read | events passed<<16, last raw event */
+extern volatile uint32_t fm1_uh_line;     /* usb_host.c: line | DEVCTL<<8 | tries<<16 | given up<<24 */
+extern volatile uint32_t fm1_uh_txd;      /* usb_host.c: out_mps | TXCSR1<<8 | ACKed<<16 */
 extern volatile uint32_t fm1_uh_dbg;      /* felucca-bsp usb_host.c (M-WORM diagnostics) */
 #endif
 
@@ -358,9 +361,12 @@ static void gray_lut_init(int theme)
 
 #ifdef PLAT_HOST
 static void app_uac_stats(uint32_t *u, uint32_t *m, uint32_t *x) { *u = *m = *x = 0; }
+static void app_uac_stats2(uint32_t *a, uint32_t *b, uint32_t *c) { *a = *b = *c = 0; }
 #else
 extern void fm1_uac_stats(uint32_t *und, uint32_t *miss, uint32_t *max_us);   /* main_fm1.c */
 #define app_uac_stats fm1_uac_stats
+extern void fm1_uac_stats2(uint32_t *ovr, uint32_t *late, uint32_t *stall);   /* main_fm1.c */
+#define app_uac_stats2 fm1_uac_stats2
 #endif
 /* -------------------------------------------------------------- render --- */
 static uint32_t blk_n;   /* номер блока рендера (для app_overload) */
@@ -423,7 +429,8 @@ void app_panic(void)
 void worm_midi_out(int st, int d1, int d2)
 {
     uint32_t cin = ((uint32_t)st >> 4) & 0xFu;
-    if (!plat_midi_out_room(TO_USB)) return;
+    if (!plat_midi_out_room(TO_USB)) { worm_out_drop++; return; }
+    worm_out_n++;
     plat_midi_send(cin | ((uint32_t)(st & 0xFF) << 8) | ((uint32_t)(d1 & 0x7F) << 16) | ((uint32_t)(d2 & 0x7F) << 24), TO_USB);
 }
 
@@ -554,8 +561,12 @@ static void panel_input(void)
         uint32_t pkt; int port;
         while (plat_midi_in(&pkt, &port)) {
             uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
-            if ((st & 0xF0u) == 0x90u && d2) worm_live_on((int)d1, (int)d2);
-            else if ((st & 0xF0u) == 0x80u || ((st & 0xF0u) == 0x90u && !d2)) worm_live_off((int)d1);
+            int ch = (int)(st & 0x0Fu);                /* GLO > MIDI IN: выбранный трек или T1-T6 = CH1-6 */
+            if ((st & 0xF0u) == 0x90u && d2) {
+                worm_in_n++; worm_in_last = (unsigned)ch << 16 | d1 << 8 | d2;      /* экран USB host: видно, дошла ли нота до приложения */
+                worm_in_rt = worm_live_on_ch(ch, (int)d1, (int)d2);
+            }
+            else if ((st & 0xF0u) == 0x80u || ((st & 0xF0u) == 0x90u && !d2)) worm_live_off_ch(ch, (int)d1);
         }
     }
 }
@@ -585,7 +596,7 @@ void app_frame(void)
         worm_usbh = plat_usb_host_state();
         
 #if FM1B_USB_HOST
-        worm_usbh_dbg = (unsigned)fm1_uh_dbg;
+        worm_usbh_dbg = (unsigned)fm1_uh_dbg; worm_usbh_rx = (unsigned)fm1_uh_rx; worm_usbh_raw = (unsigned)fm1_uh_raw; worm_usbh_txd = (unsigned)fm1_uh_txd; worm_usbh_line = (unsigned)fm1_uh_line; worm_out_room = (unsigned)plat_midi_out_room(TO_USB);
 #endif
 
         int m = plat_usb_host_msg();
@@ -613,6 +624,11 @@ void app_frame(void)
             uint32_t u = 0, m = 0, x = 0;
             app_uac_stats(&u, &m, &x);
             worm_uac_und = (int)u; worm_uac_miss = (int)m; worm_max_us = (int)x;
+            {   /* кольцо USB-записи: переполнения, поздние блоки, остановки */
+                uint32_t a, b, c;
+                app_uac_stats2(&a, &b, &c);
+                worm_uac_x[0] = (int)a; worm_uac_x[1] = (int)b; worm_uac_x[2] = (int)c;
+            }
         }
         if (ui_due) worm_ui_render(ui_fb);
     }

@@ -17,7 +17,15 @@
 #include <math.h>
 #include "worm.h"
 
-__attribute__((weak)) void worm_midi_out(int st, int d1, int d2) { (void)st; (void)d1; (void)d2; }
+/* Заглушка для хост-тестов; в прошивке её заменяет сильное определение из app.c.
+ * Тело должно быть непрозрачным для оптимизатора: пока он видит пустую заглушку, он держит живые
+ * значения в caller-saved r0..r3 через call, а настоящее тело (USB-MIDI -> usb_midi_out_ready) меняет r3.
+ * Так счётчик цикла worm_midi_stop (r3) уезжал в защитную полосу стека 0x1C74000 и устройство сбрасывалось
+ * (CPU exception, vec 1) при звучащих MIDI-нотах и включённом USB-хосте. Косвенный вызов через volatile
+ * указатель делает заглушку непрозрачной и в прошивке, и в хостовых тестах. */
+static void midi_out_noop(int st, int d1, int d2) { (void)st; (void)d1; (void)d2; }
+static void (*volatile midi_out_stub)(int, int, int) = midi_out_noop;
+__attribute__((weak)) void worm_midi_out(int st, int d1, int d2) { midi_out_stub(st, d1, d2); }
 
 #define NMON 32            /* одновременно звучащих MIDI-нот (с учётом аккордов и арпеджио) */
 #define NMPD 12            /* отложенные ноты (mTIME) + RETRIG: задержка <= 1 шага, ретриггер гасится новым шагом -> <= 2 на дорожку + запас */

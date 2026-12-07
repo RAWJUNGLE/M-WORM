@@ -201,6 +201,7 @@ int  worm_synth_note_on(const int16_t *eff, int note, int vel, int gate_samples)
 int  worm_synth_note_on_v(const int16_t *eff, int note, int vel, int gate_samples, int trk, int primary, int lvnote); /* trk = канал; primary: MONO -> голос канала; lvnote: live-нота для note_off_lv (-1 = секвенсор/арп) */
 void worm_synth_note_off(int voice);
 void worm_synth_note_off_lv(int note);           /* выключить ВСЕ голоса live-ноты note (main+chord+unison) */
+void worm_synth_note_off_lv_trk(int note, int trk);   /* то же, но только голоса трека trk (MIDI IN по каналу) */
 void worm_synth_off_trk(int t);                  /* погасить (release) все голоса трека t */
 void worm_synth_set_patch(const int16_t *p);    /* live params (fx, lfo, master) */
 void worm_synth_render(int16_t *out, int frames);/* interleaved stereo */
@@ -231,7 +232,7 @@ typedef struct { step_t s[NSTEP]; } pattern_t;
 #define NAUT 64   /* бюджет точек automation на трек */
 typedef struct { uint8_t step; uint8_t id; int16_t v; } auto_pt_t;
 typedef struct {
-    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup;   /* pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
+    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup; int8_t midi_in_ch;   /* midi_in_ch: 0 = MIDI IN играет выбранный трек (как раньше), 1 = по каналу (T1-T6 = CH1-6); pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
    /* RAM: живой снимок текущего паттерна; остальные паттерны банка — в образе банка (worm_store.c) */
     int run, cur, loop, pos, pd; uint32_t samp_to_step; uint32_t tick;
     /* Каждый канал (дорожка) — ПОЛНЫЙ звуковой тракт per-track:
@@ -286,6 +287,10 @@ void worm_trig_hit(int t);                      /* отметка реально
 uint32_t worm_trig_at(int t);                   /* время последнего триггера (мс), 0 = не было */
 int  worm_live_on(int note, int vel);           /* quantized by scale/chord, returns first voice */
 void worm_live_off(int note);
+/* MIDI-вход с каналом: W.midi_in_ch == 0 -> как worm_live_on/off (выбранный трек);
+ * == 1 -> нота играет трек ch (0..NTRK-1 = T1..T6), каналы >= NTRK игнорируются. */
+int  worm_live_on_ch(int ch, int note, int vel);
+void worm_live_off_ch(int ch, int note);
 void worm_effective(const step_t *s, int16_t *eff);
 void worm_effective_trk(const step_t *s, int trk, int16_t *eff);
 int  worm_retrig_hits(const step_t *s, uint32_t step_samples, uint32_t *interval);   /* число ударов ретриггера (1 = без него) и интервал, сэмплов */
@@ -346,6 +351,7 @@ int worm_flash_read(uint32_t addr, void *buf, uint32_t len);
 int worm_flash_write(uint32_t addr, const void *buf, uint32_t len);
 int worm_flash_erase(uint32_t addr, uint32_t len);
 int worm_store_bank_save(int bank);   /* SAVE / смена банка: текущий паттерн -> образ банка, всё сразу во флеш. 0 ок, -1 паттерн не влез в банк, -2/-3 ошибка флеши */
+int worm_store_bank_clean(void);   /* 1 = банк совпадает с флешем: сохранение ничего не стирает */
 int worm_store_bank_load(int bank);   /* загрузить банк и выбрать паттерн W.slot (пустой паттерн = заводское состояние: чистые секвенции, звук/FX/режимы по умолчанию); 1 = банк пуст/не читается */
 int worm_store_pat_switch(int m);     /* переключить ПАТТЕРН целиком (все дорожки, звук, FX, automation) на слот m: уходящий пакуется в RAM-образ, флеш не трогается; -1 = не влез в банк (остаёмся) */
 int worm_store_prefetch(int m);       /* подтянуть запись паттерна m в MRU-кэш заранее (pend_pat); 1 = в кэше/пусто, 0 = нет места */
@@ -363,12 +369,16 @@ extern float worm_master;
 /* ---- UI ---- */
 #define LCD_W 240
 #define LCD_H 240
+extern unsigned worm_in_n, worm_in_last; extern int worm_in_rt;   /* MIDI IN: принято Note On | последний ch<<16|нота<<8|vel | куда ушла (-1 = проигнорирована) */
+extern unsigned worm_out_n, worm_out_drop, worm_usbh_txd, worm_out_room, worm_usbh_line;   /* USB host: MIDI отдано в очередь | отброшено (нет слушателя/очередь полна) | диагностика TX */
+extern unsigned worm_usbh_rx, worm_usbh_raw; /* принято пакетов | прошло фильтр<<16; последнее сырое событие */
 extern unsigned worm_usbh_dbg; /* диагностика опроса: стадия | длина<<8 | класс<<24 */
 extern int worm_usbh_msg;   /* последнее сообщение хоста: 0 нет, 1 ON, 2 OFF, 3 MIDI, 4 NOMIDI, 5 LOW, 6 LOST */
 extern int worm_usbh;       /* состояние USB-хоста: 0 выкл, 1 ищет устройство, 2 подключено (app.c задаёт) */
 extern int worm_battery;   /* 0..3 (пусто..полно), 4 = USB-питание, -1 = не читается (app.c задаёт) */
 extern int worm_charging;  /* 1 = заряжается, 0 = нет */
 extern int worm_cpu_pct;   /* загрузка аудио-рендера, % бюджета блока (app.c) */
+extern int worm_uac_x[6];   /* USB-кольцо (METER, 2-й блок): OVR, LATE, STALL, ADJ+, ADJ-, FMIN */
 extern int worm_uac_und, worm_uac_miss, worm_max_us;   /* диагностика USB-записи и рендера (экран BPM) */
 extern int worm_xruns;     /* число xruns с загрузки (app.c) */
 extern int worm_lim_db;     /* сжатие лимитера мастера, дБ (держится ~1 с; app.c) — хрипы в записи появляются, когда оно > 0 */

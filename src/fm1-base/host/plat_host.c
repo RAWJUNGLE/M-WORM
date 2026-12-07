@@ -303,6 +303,8 @@ void plat_midi_send(uint32_t pkt, uint32_t to)
 /* the USB MIDI host: the simulator has no USB port */
 #if FM1B_USB_HOST
 volatile uint32_t fm1_uh_dbg;
+volatile uint32_t fm1_uh_rx;
+volatile uint32_t fm1_uh_raw;
 #endif
 static int uh_on;
 void plat_usb_host(int on) { uh_on = on != 0; }
