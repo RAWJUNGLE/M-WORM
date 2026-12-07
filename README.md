@@ -2,7 +2,7 @@
 
 **Elektron-style groovebox on MVAVE FM-1**
 
-[Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
+[Manual + FLASH · DATA (RU/EN)](https://rawjungle.github.io/M-WORM/) / [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
 **Version 1.5.1** (7 December 2026) — maintenance release for the 1.5 interface: fixes the
 MIDI start/stop crash, routes external MIDI input by channel (M1–M4 stay output-only),
