@@ -4,11 +4,13 @@
 
 [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
-**Version 1.5** (4 December 2026) — new interface, six-track track map, mutes on `HOME + step`,
-Euclidean figures written into the steps, latching live recording with a blinking REC,
-copy/paste/clear for steps, tracks and patterns, TRANSIENT shaper and animated AMP output VU
-meters. Sound, banks and presets stay compatible with 1.4; the firmware identity is still
-`FM-1_239300`.
+**Version 1.5.1** (7 December 2026) — maintenance release for the 1.5 interface: fixes the
+MIDI start/stop crash, routes external MIDI input by channel (M1–M4 stay output-only),
+recovers the USB host after late or overflowing devices, and removes the clicks when saving
+during playback and from the FM-DRUM / MD engines. Live Record now latches after the REC
+hold, tab switching is unified (hold + white key), and the copy/paste/clear hints wait for a
+held step. Sound, banks and presets stay compatible with 1.4 and 1.5; the firmware identity
+is still `FM-1_239300`.
 
 ---
 
