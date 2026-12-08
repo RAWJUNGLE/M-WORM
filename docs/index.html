@@ -162,7 +162,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
 // sends the HELLO back as it went out, with no name.
 
 // port names asked without being picked (any case, part of the name). "FM1": the Open firmware's "FM1 Community"
-const PORT_NAMES = ["fm-1", "fm1", "felucca", "ota", "composite", "sinco", "usb-midi"];
+const PORT_NAMES = ["fm-1", "fm1", "felucca", "ota", "composite", "sinco", "usb-midi", "hortator"];   /* "hortator": the Hortator firmware's port name (no HELLO announce there) */
 function usualName(name, names = PORT_NAMES) {
   const n = (name || "").toLowerCase();
   return names.some((p) => n.includes(p));

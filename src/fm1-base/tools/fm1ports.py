@@ -19,7 +19,7 @@ import time
 from collections import namedtuple
 
 # port names taken without asking (any case, part of the name): fm1ports.js PORT_NAMES. Never probe other gear
-PORT_RE = re.compile(r"fm-?1|felucca|ota|composite|sinco|usb-midi", re.I)
+PORT_RE = re.compile(r"fm-?1|felucca|ota|composite|sinco|usb-midi|hortator", re.I)   # hortator: that firmware's port name (it has no HELLO announce)
 SR = (0x7D, 0x53, 0x52)
 HELLO = bytes([*SR, 1, 1])                 # as mido has a SysEx: without F0 and F7
 TRIES, TIMEOUT = 3, 0.5
