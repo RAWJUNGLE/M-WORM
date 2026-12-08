@@ -29,7 +29,7 @@ TEMPLATE = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>M-WORM 1.5.1</title>
+<title>M-WORM %%VERSION%%</title>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0e0e0d;--bar:#151514;--card:#171716;--line:#2c2b27;--fg:#ecebe4;--mut:#9a988d;
