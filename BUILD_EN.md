@@ -46,7 +46,7 @@ Output:
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Build figures: image `580764 B`, RAM `.data+.bss` `97940 / 98304`, pool `333816 / 344064`. The attached package is the build tested on the device; its SHA256 is `b61e999dcaa31fd8b52f1734fca1ecd4af05fb28fb7e5a4605a326401ebc88fc`.
+Build figures: image `581024 B`, RAM `.data+.bss` `97940 / 98304`, pool `333816 / 344064`. The attached package is the build tested on the device; its SHA256 is `014c7f0c15c936e769bc76be07bb9a36de9228025269ac15b78f7da070f5b270`.
 
 ## 5. Flashing
 
