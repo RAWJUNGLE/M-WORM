@@ -37,6 +37,6 @@ int main(void)
     worm_store_proj_save();W.pg_nodup=0;worm_store_proj_load();CK(W.pg_nodup==1,"setting persisted OFF");
     W.pg_nodup=0;worm_store_proj_save();W.pg_nodup=1;worm_store_proj_load();CK(W.pg_nodup==0,"setting persisted ON");
     /* GLO вкладка SEQ рисуется */
-    {static uint8_t fb[LCD_W*LCD_H];U.scr=S_SET;U.tab=5;worm_ui_render(fb);CK(ntabs()==8,"GLO has 8 tabs");}
+    {static uint8_t fb[LCD_W*LCD_H];U.scr=S_SET;U.tab=5;worm_ui_render(fb);CK(ntabs()==9,"GLO has 9 tabs");}
     printf(ok?"OK\n":"FAILED\n");return !ok;
 }

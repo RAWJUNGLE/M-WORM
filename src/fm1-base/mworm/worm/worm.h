@@ -281,6 +281,7 @@ float worm_fx_mod(int id);                       /* суммарная LFO-мо�
 float worm_lfo_rate_free(int v);                 /* свободная скорость LFO (Гц) по SPEED 0..127, с супермедленным низом */
 float worm_delay_free(int v);                    /* свободное время дилея (сек) по TIME 5..127: 10 мс..0.5 с экспонентой */
 extern uint8_t worm_midi_in_map[6];              /* MIDI IN BY CHANNEL: входной канал каждого звукового трека (1..16, 0 = выкл), без повторов */
+extern uint8_t worm_lang_ru;              /* язык UI: 0=EN (по умолчанию), 1=RU; хранится в proj_t.rsv[3] */
 #define LNK_AMPENV 1   /* E3 (AMP OSC2) следует за E0 */
 #define LNK_FLTENV 2   /* E2 (FLT2 ENV) следует за E1 */
 #define LNK_FLT    4   /* F2 следует за F1 (cutoff/reso/type/wet/env) */

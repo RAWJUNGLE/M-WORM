@@ -356,7 +356,7 @@ int worm_store_bank_clean(void){if(img_bank<0)return 1;if(commit_cur()<0)return 
 
 /* ---- проект: BPM, где мы были, и 32 пользовательских пресета в том же секторе ---- */
 #define PGDUP_ON 0x5A
-typedef struct { uint32_t magic; float bpm; int8_t bank, slot; int8_t usb_mode; int8_t rsv[3]; } proj_t;
+typedef struct { uint32_t magic; float bpm; int8_t bank, slot; int8_t usb_mode; int8_t rsv[4]; } proj_t;
 /* sbuf (4 KB, .noinit) — буфер сектора проекта/пресетов; с задачей сдвига банка не пересекается: flush не вложен */
 static int prs_hdr_ok(const uint8_t *h){uint32_t m;memcpy(&m,h,4);return m==PRS_MAGIC&&h[4]==1&&h[5]==NPRESET;}
 static void prs_hdr_make(uint8_t *h){uint32_t m=PRS_MAGIC;memcpy(h,&m,4);h[4]=1;h[5]=NPRESET;h[6]=0;h[7]=0;}
@@ -388,8 +388,9 @@ int worm_store_preset_save(int i,const char *name,const uint8_t *vals){
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
 
-uint8_t worm_midi_in_map[NTRK] = {1,2,3,4,5,6};   /* MIDI IN BY CHANNEL: входной канал трека (1..16, 0 = выключен); уникальность гарантирует UI, загрузка валидирует */
-int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);pr.rsv[2]=(int8_t)(W.midi_in_ch?2:1);   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */   /* MIDI IN: 1 = выбранный трек, 2 = по каналу; 0 — старый проект, открывается как по каналу */
+uint8_t worm_midi_in_map[NTRK] = {1,2,3,4,5,6};
+uint8_t worm_lang_ru = 0;   /* язык UI (GLO > LANG): 0=EN по умолчанию, 1=RU */   /* MIDI IN BY CHANNEL: входной канал трека (1..16, 0 = выключен); уникальность гарантирует UI, загрузка валидирует */
+int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);pr.rsv[2]=(int8_t)(W.midi_in_ch?2:1);pr.rsv[3]=(int8_t)worm_lang_ru;   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */   /* MIDI IN: 1 = выбранный трек, 2 = по каналу; 0 — старый проект, открывается как по каналу */
  uint8_t mr[9];mr[0]='M';mr[1]='R';memcpy(mr+2,worm_midi_in_map,NTRK);{uint8_t x=0;for(int i=0;i<8;i++)x^=mr[i];mr[8]=x;}
  uint8_t *buf=sbuf;if(worm_flash_read(PROJ_ADDR,buf,SECT))memset(buf,0xFF,SECT);
  if(!memcmp(buf,&pr,sizeof pr)&&!memcmp(buf+MR_OFF,mr,9))return 0;   /* проект и роутинг не изменились: сектор не стираем (SAVE раньше стирал его каждый раз) */
@@ -402,7 +403,8 @@ int worm_store_proj_load(void){proj_t pr;if(worm_flash_read(PROJ_ADDR,&pr,sizeof
   W.usb_mode=1;   /* при старте всегда AUDIO+MIDI: диск — только явный выбор в меню USB */
   W.theme=(pr.rsv[0]>=0&&pr.rsv[0]<=3)?pr.rsv[0]:0;   /* старые проекты: 0xFF/мусор -> ORIGINAL */
   W.pg_nodup=(pr.rsv[1]==PGDUP_ON)?0:1;   /* ON только по метке: старые проекты (rsv=0) больше не включают PAGE DUP сами */
-  W.midi_in_ch=(pr.rsv[2]==1)?0:1;   /* старые проекты (0) и мусор — BY CHANNEL; SELECTED TRACK только по метке 1 */
+  W.midi_in_ch=(pr.rsv[2]==1)?0:1;
+  worm_lang_ru=(pr.rsv[3]==1)?1:0;   /* язык: старые проекты (rsv[3]=0) открываются как EN */   /* старые проекты (0) и мусор — BY CHANNEL; SELECTED TRACK только по метке 1 */
   { uint8_t mr[9]; for(int i=0;i<NTRK;i++)worm_midi_in_map[i]=(uint8_t)(i+1);   /* дефолт: тождественный роутинг */
     if(!worm_flash_read(PROJ_ADDR+MR_OFF,mr,9)&&mr[0]=='M'&&mr[1]=='R'){uint8_t x=0;for(int i=0;i<8;i++)x^=mr[i];
      if(x==mr[8]){int okm=1;for(int i=0;i<NTRK&&okm;i++){if(mr[2+i]>16)okm=0;for(int j=i+1;j<NTRK;j++)if(mr[2+i]&&mr[2+i]==mr[2+j])okm=0;}

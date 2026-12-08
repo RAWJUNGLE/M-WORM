@@ -58,6 +58,12 @@ int main(void)
     U.env = 0; sc(S_ENV, 0); shot("05_ENV_tab1"); U.env = 1; sc(S_ENV, 0); shot("05_ENV_tab2"); U.env = 2; sc(S_ENV, 0); shot("05_ENV_tab3"); U.env = 0;
     /* LINK: экран объединений (K1 AMP ENV и K3 FLT включены, K2 FLT ENV и K4 ALL ENV выключены) */
     W.tr[W.pat].lnk = LNK_AMPENV | LNK_FLT; sc(S_LNK, 0); shot("27_LINK_tab1"); W.tr[W.pat].lnk = 0;
+    /* RU: те же экраны по-русски (глифы кириллицы и вёрстка) */
+    worm_lang_ru = 1; U.env = 0; sc(S_ENV, 0); shot("28_LANG_ENV_tab1");
+    sc(S_FLT, 0); shot("28_LANG_FLT_tab1");
+    sc(S_SET, 8); shot("28_LANG_GLO_tab9");
+    sc(S_NOTE, 0); shot("28_LANG_NOTE_tab1");
+    worm_lang_ru = 0;
     for (int l = 0; l < NLFO; l++) { char nm[32]; U.lfo = l; W.p[P_L0D + l * 9 + 3] = l; W.p[P_L0D + l * 9 + 1] = 20 + l * 12; W.p[P_L0D + l * 9 + 2] = 30 + l * 15; sc(S_LFO, l); sprintf(nm, "04_LFO_tab%d", l + 1); shot(nm); }
     U.lfo = 0;
 
