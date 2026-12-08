@@ -28,6 +28,7 @@ boot_pack = true      # .ram_text и .data хранятся LZMA-упакова�
 
 usb_host = true                # USB как MIDI-хост (GLO > MIDI): внешний синт, напр. Roland S-1 (питание — через активный хаб)
 msc = true                     # USB Mass Storage (GLO > USB > MASS STORAGE): банки/паттерны как FAT12-диск; отдельный режим, без аудио/MIDI
+mirror = true                  # экран и панель по USB в браузере (device/mirror.c, mworm_mirror.html); пул: ~6.8 КБ
 ble = false                     # no radio: USB-MIDI + TRS-MIDI only (GPL-3.0 engine)
 fontset = "pressstart2p"        # Press Start 2P (arcade pixel font) instead of the default Barlow
 

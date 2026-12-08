@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build docs/index.html: one file with a language choice (RU/EN), then two tabs --
-the manual (iframe) and a firmware installer that flashes the embedded 1.5.1 package
+the manual (iframe) and a firmware installer that flashes the embedded release package
 itself over Web MIDI. The flashing libraries (web/fm1ports.js, fm1pkg.js, fm1ota.js)
 are inlined verbatim (module syntax stripped, exactly as tools/make_site.py does);
 nothing in them is changed. The package bytes come from the repository root m-worm.fwsc.
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "fm1-base" / "web"
 
 PRODUCT = "FM-1_239300"
-VERSION = "1.5.10"
+VERSION = "1.5.11"
 
 
 def strip_module(src):
@@ -71,6 +71,13 @@ a{color:inherit}
 .langback:hover{color:var(--acc);border-color:currentColor}
 .view{flex:1 1 auto;min-height:0;position:relative}
 iframe.view-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+/* screen mirror */
+.mr-wrap{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px 16px}
+#mr-screen{display:block;width:min(480px,86vw);aspect-ratio:1;image-rendering:pixelated;image-rendering:crisp-edges;background:#000;border-radius:8px;box-shadow:0 0 0 10px var(--bar),0 0 0 11px var(--line)}
+.mr-bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.mr-bar button{font:inherit;font-weight:700;font-size:15px;border:0;border-radius:10px;padding:.6em 1.15em;cursor:pointer;background:var(--acc);color:#101010}
+.mr-bar button.secondary{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+.mr-note{color:var(--mut);font-size:14px;margin:0;text-align:center;max-width:520px}
 /* flasher */
 .scroll{position:absolute;inset:0;overflow:auto}
 .flash-inner{max-width:620px;margin:0 auto;padding:36px 20px 60px}
@@ -113,13 +120,14 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
   </div>
 </section>
 
-<!-- app: two tabs -->
+<!-- app: three tabs -->
 <div id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
   <header class="bar">
     <a class="brand" href="#" onclick="return false">M<b>-</b>WORM<small>%%VERSION%%</small></a>
     <nav class="tabs" aria-label="M-WORM">
       <button type="button" data-tab="manual" id="tab-manual">Руководство</button>
       <button type="button" data-tab="flash" id="tab-flash">Прошивка</button>
+      <button type="button" data-tab="mirror" id="tab-mirror">Зеркало</button>
     </nav>
     <span class="spacer"></span>
     <button type="button" class="langback" id="langback">Русский · English</button>
@@ -153,6 +161,17 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
       <p class="small" id="f-pkg">%%PRODUCT%% · %%VERSION%%</p>
     </div></div>
   </main>
+
+  <main class="view" id="view-mirror" hidden>
+    <div class="mr-wrap">
+      <canvas id="mr-screen" width="240" height="240" aria-label="FM-1 screen"></canvas>
+      <div class="mr-bar">
+        <button type="button" id="mr-connect">Подключить</button>
+        <button type="button" class="secondary" id="mr-shot">Скриншот</button>
+      </div>
+      <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM с зеркалом (mirror).</p>
+    </div>
+  </main>
 </div>
 
 <dialog id="confirm" aria-labelledby="confirmh">
@@ -175,7 +194,11 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
 var PRODUCT = "%%PRODUCT%%", VERSION = "%%VERSION%%", SHA256 = "%%SHA256%%";
 var STR = {
   ru: {
-    manual: "Руководство", flash: "Прошивка",
+    manual: "Руководство", flash: "Прошивка", mirror: "Зеркало",
+    "mr-connect": "Подключить", "mr-shot": "Скриншот", "mr-on": "Подключено",
+    "mr-ing": "Подключаю…", "mr-none": "Нет FM-1", "mr-denied": "Разрешите MIDI",
+    "mr-nomidi": "Нет Web MIDI", "mr-noreply": "Нет ответа",
+    "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM с зеркалом (mirror).",
     "f-title": "Прошивка M-WORM " + VERSION,
     "f-intro": "Подключите FM-1 по USB (нужен кабель для данных) и нажмите «Установить». Работает в Chrome или Edge; браузер один раз спросит разрешение на MIDI — разрешите его.",
     "f-direct": "Кабель подключайте напрямую к компьютеру, без хабов и адаптеров.",
@@ -207,7 +230,11 @@ var STR = {
     pickempty: "Других портов не видно."
   },
   en: {
-    manual: "Manual", flash: "Firmware",
+    manual: "Manual", flash: "Firmware", mirror: "Screen",
+    "mr-connect": "Connect", "mr-shot": "Screenshot", "mr-on": "Connected",
+    "mr-ing": "Connecting…", "mr-none": "No FM-1", "mr-denied": "Allow MIDI",
+    "mr-nomidi": "No Web MIDI", "mr-noreply": "No reply",
+    "mr-note": "The FM-1 screen in real time. Needs M-WORM firmware with screen mirroring (mirror).",
     "f-title": "Install M-WORM " + VERSION,
     "f-intro": "Connect the FM-1 by USB (a data cable) and press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.",
     "f-direct": "Connect the USB cable directly to the computer, without hubs or adapters.",
@@ -248,7 +275,7 @@ function t(k){ var s = STR[state.lang] || STR.ru; return (k in s) ? s[k] : k; }
 function parseHash(){
   var h = (location.hash || "").replace(/^#\/?/, "").split("/");
   var lang = (h[0] === "ru" || h[0] === "en") ? h[0] : null;
-  var tab = (h[1] === "manual" || h[1] === "flash") ? h[1] : null;
+  var tab = (h[1] === "manual" || h[1] === "flash" || h[1] === "mirror") ? h[1] : null;
   if (lang) state.lang = lang;
   if (tab) state.tab = tab;
 }
@@ -258,13 +285,18 @@ function render(push){
   $("app").hidden = !hasLang;
   if (!hasLang) { if (push) history.replaceState(null, "", "#"); return; }
   document.documentElement.lang = state.lang;
-  document.title = "M-WORM " + VERSION + " - " + t(state.tab === "flash" ? "flash" : "manual");
+  document.title = "M-WORM " + VERSION + " - " + t(state.tab);
   $("tab-manual").textContent = t("manual");
   $("tab-flash").textContent = t("flash");
+  $("tab-mirror").textContent = t("mirror");
   $("tab-manual").classList.toggle("on", state.tab === "manual");
   $("tab-flash").classList.toggle("on", state.tab === "flash");
+  $("tab-mirror").classList.toggle("on", state.tab === "mirror");
   $("view-manual").hidden = state.tab !== "manual";
   $("view-flash").hidden = state.tab !== "flash";
+  $("view-mirror").hidden = state.tab !== "mirror";
+  mrStopIfAway();
+  mrLabel();
   var frame = $("manual-frame"), src = MANUAL_SRC[state.lang];
   if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
   var ids = ["f-title","f-intro","f-direct","f-pickh","f-pickwhy","confirmh","confirmt","confirmno","confirmgo","f-pkg"];
@@ -283,6 +315,7 @@ $("pick-en").addEventListener("click", function(){ go("en", state.tab); });
 $("langback").addEventListener("click", function(){ state.lang = null; render(true); });
 $("tab-manual").addEventListener("click", function(){ go(null, "manual"); });
 $("tab-flash").addEventListener("click", function(){ go(null, "flash"); });
+$("tab-mirror").addEventListener("click", function(){ go(null, "mirror"); });
 window.addEventListener("hashchange", function(){ parseHash(); render(false); });
 
 /* ---- the flasher: libraries above (fm1ports/fm1pkg/fm1ota, verbatim) ---- */
@@ -413,6 +446,222 @@ async function run(){
 }
 $("go").addEventListener("click", run);
 
+/* ---- screen mirror (mirror tab): frame decoder for device/mirror.c, ports picked automatically ---- */
+function mrUnpack7(src){
+  var out = [], acc = 0, nb = 0;
+  for (var i = 0; i < src.length; i++){
+    acc |= (src[i] & 0x7F) << nb; nb += 7;
+    if (nb >= 8){ out.push(acc & 0xFF); acc >>= 8; nb -= 8; }
+  }
+  return out;
+}
+function mrPack7(bytes){
+  var out = [], acc = 0, nb = 0;
+  for (var i = 0; i < bytes.length; i++){
+    acc |= bytes[i] << nb; nb += 8;
+    while (nb >= 7){ out.push(acc & 0x7F); acc >>= 7; nb -= 7; }
+  }
+  if (nb) out.push(acc & 0x7F);
+  return out;
+}
+function mrRequest(op){
+  return new Uint8Array([0xF0].concat(mrPack7([0x00, 0x59, 0x50, 1, 0, 0, op, (~op) & 0xFF]), [0xF7]));
+}
+function mrHash(c){ return (Math.imul(c, 40503) >>> 10) & 63; }
+function mrCreateMirror(on){
+  var screen = new Uint16Array(240 * 240);
+  var buf = [], inSx = false, seq = -1;
+  function rect(b){
+    var x = b[0], y = b[1], w = b[2], h = b[3], total = w * h, cache = new Uint16Array(64);
+    var i = 5, p = 0, cur = 0;
+    if (!w || !h || x + w > 240 || y + h > 240) return false;
+    function put(c, n){
+      if (p + n > total) return false;
+      for (var k = 0; k < n; k++, p++) screen[(y + ((p / w) | 0)) * 240 + x + (p % w)] = c;
+      return true;
+    }
+    while (i < b.length){
+      var op = b[i++];
+      if (op < 0x80){ if (!put(cur, op + 1)) return false; }
+      else if (op < 0xC0){ cur = cache[op & 63]; if (!put(cur, 1)) return false; }
+      else {
+        if (i + 2 > b.length) return false;
+        cur = (b[i] << 8) | b[i + 1]; i += 2;
+        cache[mrHash(cur)] = cur;
+        if (!put(cur, (op & 63) + 1)) return false;
+      }
+    }
+    return p === total;
+  }
+  function frame(raw){
+    var m = mrUnpack7(raw);
+    if (m.length < 7 || m[0] !== 0 || m[1] !== 0x59) return;
+    var n = m[3] | (m[4] << 8) | (m[5] << 16);
+    var sum = 0;
+    for (var i = 6; i < 6 + n; i++) sum += m[i];
+    if (n + 7 !== m.length || ((~sum) & 0xFF) !== m[6 + n]) return;
+    var cmd = m[2], b = m.slice(6, 6 + n);
+    if (cmd === 0x51 || cmd === 0x52){
+      if (seq >= 0 && b[4] !== seq && on.gap) on.gap();
+      seq = (b[4] + 1) & 255;
+    }
+    if (cmd === 0x51){
+      if (!rect(b) && on.gap) on.gap();
+      if (on.rect) on.rect(b[0], b[1], b[2], b[3]);
+    } else if (cmd === 0x52 && n >= 7){
+      var c = (b[5] << 8) | b[6], x = b[0], y = b[1], w = b[2], h = b[3];
+      for (var j = y; j < Math.min(240, y + h); j++)
+        screen.fill(c, j * 240 + x, j * 240 + Math.min(240, x + w));
+      if (on.rect) on.rect(x, y, w, h);
+    } else if (cmd === 0x50 && n >= 4){
+      if (on.hello) on.hello();
+    }
+  }
+  function feed(data){
+    for (var i = 0; i < data.length; i++){
+      var v = data[i];
+      if (v === 0xF0){ inSx = true; buf = []; }
+      else if (!inSx || v >= 0xF8) continue;
+      else if (v === 0xF7){ inSx = false; frame(buf); }
+      else if (v & 0x80) inSx = false;
+      else buf.push(v);
+    }
+  }
+  return { feed: feed, screen: screen, resync: function(){ seq = -1; } };
+}
+
+var mrCanvas = $("mr-screen"), mrCtx = mrCanvas.getContext("2d");
+var mrImg = mrCtx.createImageData(240, 240);
+var mrPending = false;
+var mrR5 = [], mrG6 = [];
+for (var mrI = 0; mrI < 32; mrI++) mrR5.push(Math.round(mrI * 255 / 31));
+for (var mrJ = 0; mrJ < 64; mrJ++) mrG6.push(Math.round(mrJ * 255 / 63));
+function mrPaint(){ mrPending = false; mrCtx.putImageData(mrImg, 0, 0); }
+var mrAccess = null, mrIn = null, mrOut = null, mrOn = false, mrHeard = false;
+var mrLastHeard = 0, mrLastAsk = 0, mrBtnKey = "mr-connect", mrWatching = false;
+function mrSetBtn(k){ mrBtnKey = k; $("mr-connect").textContent = t(k); }
+function mrLabel(){
+  $("mr-connect").textContent = t(mrBtnKey);
+  $("mr-shot").textContent = t("mr-shot");
+  $("mr-note").textContent = t("mr-note");
+}
+var mrMirror = mrCreateMirror({
+  rect: function(x, y, w, h){
+    var d = mrImg.data, s = mrMirror.screen;
+    for (var j = y; j < y + h; j++)
+      for (var i = x; i < x + w; i++){
+        var p = j * 240 + i, v = s[p], o = p * 4;
+        d[o] = mrR5[v >> 11]; d[o + 1] = mrG6[(v >> 5) & 63]; d[o + 2] = mrR5[v & 31]; d[o + 3] = 255;
+      }
+    if (!mrPending){ mrPending = true; requestAnimationFrame(mrPaint); }
+  },
+  hello: function(){ mrHeard = true; mrSetBtn("mr-on"); },
+  gap: function(){ mrAskRefresh(); }
+});
+for (var mrA = 3; mrA < mrImg.data.length; mrA += 4) mrImg.data[mrA] = 255;
+mrPaint();
+
+function mrSend(op){
+  if (!mrOut) return;
+  try { mrOut.send(mrRequest(op)); } catch(e) {}
+}
+function mrAskRefresh(){
+  var now = Date.now();
+  if (now - mrLastAsk < 1000) return;
+  mrLastAsk = now;
+  mrMirror.resync();
+  mrSend(2);
+}
+function mrDetach(){
+  if (mrIn) mrIn.onmidimessage = null;
+  mrIn = null; mrOut = null;
+}
+function mrStopIfAway(){
+  if (state.tab !== "mirror" && mrOn){
+    mrSend(0);
+    mrDetach();
+    mrOn = false; mrHeard = false;
+    mrSetBtn("mr-connect");
+  }
+}
+function mrBare(s){ return (s || "").replace(/\s+\d+$/, ""); }
+function mrPick(){
+  if (!mrAccess) return null;
+  var names = ["m-worm", "fm-1", "fm1", "felucca", "usb-midi", "composite", "hortator"];
+  var ins = [], outs = [];
+  mrAccess.inputs.forEach(function(p){ if (p.state !== "disconnected") ins.push(p); });
+  mrAccess.outputs.forEach(function(p){ if (p.state !== "disconnected") outs.push(p); });
+  if (!ins.length || !outs.length) return null;
+  var input = null;
+  for (var i = 0; i < ins.length && !input; i++){
+    var nm = (ins[i].name || "").toLowerCase();
+    for (var j = 0; j < names.length; j++) if (nm.indexOf(names[j]) >= 0){ input = ins[i]; break; }
+  }
+  if (!input && ins.length === 1) input = ins[0];
+  if (!input) return null;
+  var output = null, same = [];
+  for (var k = 0; k < outs.length; k++){
+    if (outs[k].name === input.name) output = outs[k];
+    if (mrBare(outs[k].name) === mrBare(input.name)) same.push(outs[k]);
+  }
+  if (!output && same.length === 1) output = same[0];
+  if (!output && outs.length === 1) output = outs[0];
+  return output ? { input: input, output: output } : null;
+}
+function mrAttach(){
+  var p = mrPick();
+  if (!p){ mrDetach(); mrSetBtn("mr-none"); return false; }
+  mrDetach();
+  mrIn = p.input; mrOut = p.output;
+  mrHeard = false; mrLastHeard = Date.now();
+  mrIn.onmidimessage = function(e){ mrLastHeard = Date.now(); mrMirror.feed(e.data); };
+  mrMirror.resync();
+  mrSend(2);
+  mrSetBtn("mr-ing");
+  return true;
+}
+function mrConnect(){
+  if (!navigator.requestMIDIAccess){ mrSetBtn("mr-nomidi"); return; }
+  mrSetBtn("mr-ing");
+  if (mrAccess){ mrOn = true; mrAttach(); return; }
+  navigator.requestMIDIAccess({ sysex: true }).then(function(access){
+    mrAccess = access;
+    mrOn = true;
+    if (!mrWatching){
+      mrWatching = true;
+      access.addEventListener("statechange", function(){
+        var hadIn = mrIn;
+        mrDetach();
+        if (hadIn) mrAttach();
+      });
+    }
+    mrAttach();
+  }, function(){ mrSetBtn("mr-denied"); });
+}
+$("mr-connect").addEventListener("click", mrConnect);
+$("mr-shot").addEventListener("click", function(){
+  mrCanvas.toBlob(function(b){
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(b);
+    a.download = "mworm-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".png";
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+  });
+});
+setInterval(function(){
+  if (!mrOn || !mrOut) return;
+  if (Date.now() - mrLastHeard > 4000){
+    mrHeard = false;
+    mrMirror.resync();
+    mrSend(2);
+    mrSetBtn("mr-noreply");
+  } else {
+    mrSend(1);
+    if (mrHeard) mrSetBtn("mr-on");
+  }
+}, 2000);
+window.addEventListener("pagehide", function(){ mrSend(0); });
+
 parseHash();
 render(true);
 if (!state.lang) document.title = "M-WORM " + VERSION;
@@ -427,8 +676,8 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "e24514bccfcd66e831cd294da2b17e809b38ee68619ab2722f39aff20ca0f636":
-        print(f"warning: {pkg_path} sha256 is {sha}, expected the 1.5.1 package", file=sys.stderr)
+    if sha != "8ccc192acae006d488d7b52676d5cc1190a9100d48038a8d3fba7ce6c22ec9cf":
+        print(f"warning: {pkg_path} sha256 is {sha}, expected the embedded release package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
     if "</script" in lib.lower():

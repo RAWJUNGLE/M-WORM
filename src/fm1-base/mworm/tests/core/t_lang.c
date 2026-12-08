@@ -44,7 +44,7 @@ int main(void)
     CK(worm_lang_ru == 1, "language persists over proj save/load");
     /* GLO > LANG tab: SELECT picks, OCT+ applies */
     worm_lang_ru = 0; U.scr = S_SET; U.tab = 8; U.confirm = 0; U.set_prev = S_NOTE; U.set_tab = 0;
-    CK(ntabs() == 9, "GLO has 9 tabs");
+    CK(ntabs() == 10, "GLO has 10 tabs");
     worm_ui_enc(0, 1);
     CK(U.confirm == 12 && U.pending_usb == 1, "LANG: SELECT arms confirm 12");
     worm_ui_button(1, 1);

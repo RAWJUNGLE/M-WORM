@@ -362,7 +362,8 @@ static volatile uint32_t so_w, so_r;
 #ifndef MRQ
 #define MRQ 4096u
 #endif
-static uint8_t mr_q[MRQ];
+/* M-WORM: .bss has no room for this ring (the app fills 96 KB); it is a plain buffer, so the pool holds it. */
+static uint8_t mr_q[MRQ] __attribute__((section(".pool")));
 static volatile uint32_t mr_w, mr_r;
 static uint8_t tx_mid;                                  /* 0 between messages, 2 a mirror frame half sent */
 #endif

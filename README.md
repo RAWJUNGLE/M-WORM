@@ -4,14 +4,6 @@
 
 [Manual + firmware installer (RU/EN)](https://rawjungle.github.io/M-WORM/) / [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
-**Version 1.5.10** (8 December 2026) — follow-up to 1.5.9: the envelope/filter links moved
-to their own screen (double-click ENV to open it, K1–K4 knobs toggle AMP ENV / FLT ENV /
-FLT / ALL ENV directly), and the synth-mode scale highlight is now at full brightness.
-Everything else is 1.5.9 unchanged — stability fixes, dense patterns, MIDI IN routing,
-stereo reverb, free delay time, cubic wavetables, 128 automation points, bipolar LFO
-depth. Sound, banks and presets stay compatible with 1.5.9; the firmware identity is
-still `FM-1_239300`.
-
 ---
 
 | Feature | Capabilities |

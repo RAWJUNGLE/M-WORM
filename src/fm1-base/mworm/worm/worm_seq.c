@@ -236,13 +236,14 @@ static void pd_hit(pend_t *P){
 /* Живые ноты и транспорт приходят из главного цикла (UI, MIDI-вход) -> SPSC-очередь, разбирается в начале worm_render (аудио-поток). */
 typedef struct { uint8_t on,note,vel,ch; } lvq_t;   /* ch 0xFF = выбранный трек (клавиши/UI), 0..NTRK-1 = MIDI IN по каналу */
 #define NLVQ 32
-static lvq_t LVQ[NLVQ]; static volatile uint8_t lvq_h,lvq_r; static volatile uint8_t tr_req;   /* tr_req: 1 = PLAY, 2 = STOP */
-static void live_on_now(int note,int vel);static void live_off_now(int note);static void play_now(void);static void stop_now(void);
+static lvq_t LVQ[NLVQ]; static volatile uint8_t lvq_h,lvq_r; static volatile uint8_t tr_req;   /* tr_req: 1 = PLAY, 2 = STOP, 3 = CONTINUE */
+static volatile uint8_t tr_ext;   /* транспорт пришёл из MIDI IN: не возвращать его в USB */
+static void live_on_now(int note,int vel);static void live_off_now(int note);static void play_now(void);static void stop_now(void);static void cont_now(void);
 static void live_on_ch_now(int ch,int note,int vel);static void live_off_ch_now(int ch,int note);
 static __attribute__((noinline)) int lvq_push(int on,int note,int vel,int ch){uint8_t h=lvq_h,n=(uint8_t)((h+1)&(NLVQ-1));if(n==lvq_r)return 0;
  LVQ[h].on=(uint8_t)on;LVQ[h].note=(uint8_t)note;LVQ[h].vel=(uint8_t)vel;LVQ[h].ch=(uint8_t)ch;lvq_h=n;return 1;}
 static void trk_mute_now(int t,int on);
-static void seq_drain(void){uint8_t r=tr_req;if(r){tr_req=0;if(r==1)play_now();else stop_now();}
+static void seq_drain(void){uint8_t r=tr_req;if(r){tr_req=0;if(r==1)play_now();else if(r==2)stop_now();else cont_now();tr_ext=0;}   /* tr_ext снимаем и вхолостую: чужой START/STOP не должен глушить следующий свой */
  while(lvq_r!=lvq_h){lvq_t q=LVQ[lvq_r];lvq_r=(uint8_t)((lvq_r+1)&(NLVQ-1));
   if(q.ch==0xFE){trk_mute_now(q.note,q.vel);continue;}   /* MUTE трека — из аудио-потока, не из UI */
   if(q.ch==0xFF){if(q.on)live_on_now(q.note,q.vel);else live_off_now(q.note);}
@@ -314,13 +315,40 @@ void worm_select_track(int t){if(t<0||t>=NTRK)return;worm_trk_sync();W.mid=0;W.p
  trk_patch_from(t);
  if(!W.run&&W.cur_run)trk_reset(t);                      /* курсор нового канала начинает с начала */
  if(W.run||W.cur_run)W.cur=TS[t].pos;}
-static void play_now(void){W.run=1;W.cur_run=1;for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}for(int t=0;t<NTRK;t++)trk_reset(t);worm_midi_play();W.beat_ph=0;beatn=0;W.tick=0;W.cur=-1;clk_pend=1;clk_idx=0;clk_due=NOW+1u+mt_lat();beat_disp=-1;}   /* клик 1-й доли — вместе с первой нотой (с задержкой mTime=0) */
+/* ---- MIDI sync (USB clock/transport) ----
+ * W.sync = 1: внешние часы (0xF8) делают устройство ведомым — оно следует их темпу и не шлёт свои часы;
+ * если внешних часов нет дольше 0.5 с, устройство снова мастер и шлёт 24 PPQN + START/STOP по USB.
+ * Так один переключатель покрывает оба случая: DAW-мастер и FM-1-мастер. Состояние — в proj_t.rsv[4]. */
+static volatile uint32_t ext_clk_last;   /* NOW последнего входящего импульса часов */
+static volatile uint8_t ext_clk_on;      /* внешние часы уже приходили с момента включения синхронизации */
+static float clk_ph;                     /* сэмплов с прошлого отправленного импульса часов */
+static float clk_iv(void){bpm_sync();return q16*(1.f/6.f);}   /* 24 PPQN = 6 импульсов на 1/16 шаг */
+static int sync_slave_now(void){return (W.sync&1)&&ext_clk_on&&(int32_t)(NOW-ext_clk_last)<WORM_FS/2;}
+static int sync_master_now(void){return (W.sync&1)&&!sync_slave_now();}
+void worm_sync_apply(void){ext_clk_on=0;clk_ph=0.f;tr_ext=0;}
+void worm_sync_ext_clock(float bpm){
+ if(!(W.sync&1))return;
+ ext_clk_last=NOW;ext_clk_on=1;   /* импульс есть: устройство ведомое, даже если интервал пока не измерен */
+ if(bpm<30.f||bpm>300.f)return;
+ if(W.bpm<40.f)W.bpm=bpm;else{float d=bpm-W.bpm;if(d>4.f||d<-4.f)W.bpm=bpm;else W.bpm+=d*.2f;}   /* плавно, но смена темпа DAW подхватывается сразу */
+}
+void worm_sync_ext_start(void){if(!(W.sync&1))return;tr_ext=1;worm_play();}
+void worm_sync_ext_stop(void){if(!(W.sync&1))return;tr_ext=1;worm_stop();}
+void worm_sync_ext_continue(void){if(!(W.sync&1))return;tr_ext=1;tr_req=3;}   /* 0xFB: продолжить с текущего места, без сброса */
+int worm_sync_state(void){if(!(W.sync&1))return 0;return sync_slave_now()?2:1;}
+static void play_now(void){W.run=1;W.cur_run=1;for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}for(int t=0;t<NTRK;t++)trk_reset(t);worm_midi_play();W.beat_ph=0;beatn=0;W.tick=0;W.cur=-1;clk_pend=1;clk_idx=0;clk_due=NOW+1u+mt_lat();beat_disp=-1;   /* клик 1-й доли — вместе с первой нотой (с задержкой mTime=0) */
+ {uint8_t ex=tr_ext;tr_ext=0;if((W.sync&1)&&!ex&&sync_master_now())worm_midi_out(0xFA,0,0);clk_ph=0.f;}}   /* START только когда FM-1 мастер и транспорт не пришёл извне */
 static void stop_now(void){W.run=0;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}   /* отложенные/ретриггер-удары не звучат после STOP */
- for(int i=0;i<NVOICE;i++)worm_synth_note_off(i);worm_midi_stop();}
+ for(int i=0;i<NVOICE;i++)worm_synth_note_off(i);worm_midi_stop();
+ {uint8_t ex=tr_ext;tr_ext=0;if((W.sync&1)&&!ex&&sync_master_now())worm_midi_out(0xFC,0,0);}}   /* STOP только когда FM-1 мастер */
+static void cont_now(void){if(W.run)return;W.run=1;W.cur_run=1;   /* 0xFB: с текущих позиций, без trk_reset */
+ for(int t=0;t<NTRK;t++){TS[t].due=NOW+1u;TLIVE[t]=1;}
+ if(!W.mid)W.cur=TS[W.pat].pos;
+ clk_pend=1;clk_idx=(uint8_t)(beatn&3u);clk_due=NOW+1u+mt_lat();beat_disp=-1;clk_ph=0.f;}
 void worm_play(void){tr_req=1;}   /* выполнится в начале следующего блока рендера (аудио-поток) */
 void worm_stop(void){tr_req=2;}
 void worm_cursor_run(int on){W.cur_run=on;if(on){if(W.mid){worm_midi_cursor(1);}else{trk_reset(W.pat);W.cur=TS[W.pat].pos;}}else if(!W.run)W.cur=-1;}
-void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;W.pg_nodup=1;W.midi_in_ch=1;   /* спикер/наушники по умолчанию ALWAYS ON; PAGE DUP по умолчанию OFF; цветовая схема — DG1 */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
+void worm_init(void){memset(&W,0,sizeof W);W.slot=0;W.usb_mode=1;W.usb_local=1;W.theme=0;W.pg_nodup=1;W.midi_in_ch=1;W.sync=0;   /* спикер/наушники по умолчанию ALWAYS ON; PAGE DUP по умолчанию OFF; цветовая схема — DG1; MIDI sync OFF */memset(PD,0,sizeof PD);memset(TS,0,sizeof TS);memset(TLIVE,0,sizeof TLIVE);   /* .pool не обнуляется */
  worm_patch_default(W.p);W.bpm=132.f;bpm_c=0.f;q16=0.f;bpm_sync();
  for(int t=0;t<NTRK;t++){worm_patch_default(W.tr[t].p);
   W.tr[t].len=W.p[P_GLN];W.tr[t].dir=W.p[P_GDR];W.tr[t].spd=W.p[P_GSX];W.tr[t].swg=W.p[P_GSW];W.tr[t].pg=W.p[P_GPG];W.tr[t].vp=W.p[P_GVP];TS[t].pd=1;}
@@ -341,6 +369,7 @@ static int32_t next_until(void){int32_t m=0x7FFFFFFF,x;
  if(W.p[P_ARM]&&arp_n&&arp_set){x=LEFT(arp_due);if(x<m)m=x;}
  if(clk_pend){x=LEFT(clk_due);if(x<m)m=x;}
  {uint32_t bl=beat_len();x=W.beat_ph<bl?(int32_t)(bl-W.beat_ph):0;if(x<m)m=x;}
+ if(sync_master_now()){float iv=clk_iv();int32_t xx=(int32_t)(iv-clk_ph);if(xx<0)xx=0;if(xx<m)m=xx;}   /* ближайший исходящий MIDI-клок */
  x=worm_midi_samples();if(x<m)m=x;
  return m;}
 /* события на границе отрезка: порядок как раньше — (MIDI уже продвинут), отложенные триггеры, арпеджио, шаги дорожек, «немедленные» удары, метроном */
@@ -358,7 +387,9 @@ static void service(int span){
  /* общий счётчик четверти: BPM-мигание и метроном (идёт и в STOP) */
  {uint32_t blen=beat_len();W.beat_ph+=(uint32_t)span;
   if(W.beat_ph>=blen){W.beat_ph-=blen;beatn++;if((beatn&3u)==0)barn++;if(W.run){clk_pend=1;clk_idx=(uint8_t)(beatn&3u);clk_due=NOW+mt_lat();}}}
- if(clk_pend&&LATE(clk_due)){clk_pend=0;if(W.run){beat_disp=(int8_t)clk_idx;if(W.p[P_GCK])worm_synth_click(clk_idx==0,W.p[P_GMV]);}}}
+ if(clk_pend&&LATE(clk_due)){clk_pend=0;if(W.run){beat_disp=(int8_t)clk_idx;if(W.p[P_GCK])worm_synth_click(clk_idx==0,W.p[P_GMV]);}}
+ if(sync_master_now()){float iv=clk_iv();if(iv<1.f)iv=1.f;clk_ph+=span;for(int g=0;clk_ph>=iv&&g<64;g++){clk_ph-=iv;worm_midi_out(0xF8,0,0);}if(clk_ph>=iv)clk_ph=0.f;}   /* 24 PPQN, только когда FM-1 мастер */
+ else clk_ph=0.f;}
 /* смена длины: позиция = число шагов от старта по сетке новой длины (как у дорожек, не менявших длину) — иначе дорожка
  * «уезжает» на старую фазу и возвращается только через НОК длин. Только вперёд/назад; ping-pong и random не трогаем. */
 static void len_realign(void){for(int t=0;t<NTRK;t++)if(len_chg[t]){len_chg[t]=0;int len=W.tr[t].len;if(len<1)len=1;int d=W.tr[t].dir;

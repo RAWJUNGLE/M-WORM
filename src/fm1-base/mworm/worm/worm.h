@@ -234,7 +234,7 @@ typedef struct { step_t s[NSTEP]; } pattern_t;
 #define NAUT 128   /* бюджет точек automation на трек */
 typedef struct { uint8_t step; uint8_t id; int16_t v; } auto_pt_t;
 typedef struct {
-    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup; int8_t midi_in_ch;   /* midi_in_ch: 0 = MIDI IN играет выбранный трек (как раньше), 1 = по каналу (T1-T6 = CH1-6); pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
+    int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup; int8_t midi_in_ch; int8_t sync;   /* midi_in_ch: 0 = MIDI IN играет выбранный трек (как раньше), 1 = по каналу (T1-T6 = CH1-6); pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI; sync: 0 = MIDI sync OFF, 1 = USB clock/transport OUT+IN (внешние часы -> ведомый, иначе мастер) */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
    /* RAM: живой снимок текущего паттерна; остальные паттерны банка — в образе банка (worm_store.c) */
     int run, cur, loop, pos, pd; uint32_t samp_to_step; uint32_t tick;
     /* Каждый канал (дорожка) — ПОЛНЫЙ звуковой тракт per-track:
@@ -258,6 +258,14 @@ extern uint32_t worm_ui_now;   /* монотонные мс (заполняет 
 extern volatile int worm_full_redraw;   /* 1 = принудительно перерисовать весь LCD (смена экрана-меню) */
 void worm_init(void);
 void worm_play(void); void worm_stop(void);
+/* MIDI sync (USB clock/transport): W.sync = 1. app.c декодирует входящие real-time байты и зовёт эти функции;
+ * при приходе внешних часов устройство становится ведомым (не шлёт свои), иначе — мастером (24 PPQN + START/STOP). */
+void worm_sync_ext_clock(float bpm);   /* 0xF8: 24 импульса на четверть; bpm измерен по интервалу */
+void worm_sync_ext_start(void);        /* 0xFA */
+void worm_sync_ext_stop(void);         /* 0xFC */
+void worm_sync_ext_continue(void);     /* 0xFB (продолжаем с текущего места, как PLAY) */
+void worm_sync_apply(void);            /* сброс состояния синхронизации после вкл/выкл в меню */
+int  worm_sync_state(void);            /* 0 = OFF, 1 = мастер (шлёт часы), 2 = ведомый (внешние часы) */
 void worm_trk_fix(void);   /* старые банки: удалённые алгоритмы -> VA */
 void worm_select_track(int t);   /* выбрать канал: режимы секвенсора (длина/направление/скорость/свинг/страницы) загружаются из канала */
 void worm_trk_reload(void);      /* после загрузки паттерна: W.tr[W.pat] -> рабочая копия W.p (режимы секвенсора и звук), позиции дорожек в границах длины */

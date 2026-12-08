@@ -96,7 +96,7 @@ int main(void)
 
     /* UI: GLO tab 7 asks, OCT+ applies and persists */
     to(S_NOTE); btn(7); U.tab = 6; CK(U.scr == S_SET, "GLO opens");
-    CK(ntabs() == 9, "GLO has nine tabs");
+    CK(ntabs() == 10, "GLO has ten tabs");
     worm_ui_enc(0, -1);
     CK(U.confirm == 10 && W.midi_in_ch == 1, "MIDI IN knob asks for OCT+");
     btn(0);

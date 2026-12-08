@@ -1,5 +1,5 @@
 {
-  "what": "M-WORM 1.5.10 is an open-source six-track FM-1 groovebox: stability fixes, dense patterns save in full, per-track MIDI IN routing, stereo reverb, free delay time, cubic wavetables, 128 automation points, bipolar LFO depth. 1.5 UI: track map, VA/WT/FM and two drum engines, FX.",
+  "what": "M-WORM 1.5.11 is an open-source six-track FM-1 groovebox: USB MIDI sync (automatic master/slave clock and transport), screen mirroring over USB, per-track MIDI IN routing, dense patterns, stereo reverb, free delay time, cubic wavetables, 128 automation points, bipolar LFO depth. 1.5 UI: track map, VA/WT/FM and two drum engines, FX.",
   "author": "RAWJUNGLE",
   "kinds": [
     "groove"

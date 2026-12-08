@@ -50,6 +50,9 @@ void app_frame(void);
 void app_loop(void);                  /* каждый проход главного цикла: USB disk poll (APP_LOOP) */
 void app_input_only(void);
 void app_say(const char *a, const char *b);
+/* зеркало (mirror = true): нарисовать весь экран заново на следующем кадре (APP_REDRAW) */
+#define APP_REDRAW app_redraw
+void app_redraw(void);
 
 /* перегруз рендера (render > 90% бюджета): сбросить голоса, чтобы не было треска/xruns */
 #define APP_OVERLOAD

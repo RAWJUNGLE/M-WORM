@@ -165,6 +165,11 @@ TR = {
     "TRK 4-6  16BIT 44K": "ТРК 4-6  16BIT 44K",
     "FX       16BIT 44K": "ЭФФ      16BIT 44K",
     "USB AUDIO": "USB АУДИО",
+    # --- MIDI sync (GLO > SYNC) ---
+    "MIDI SYNC (SELECT KNOB)": "MIDI СИНХ (SELECT)",
+    "USB CLOCK + START/STOP": "USB ЧАСЫ + СТАРТ/СТОП",
+    "FOLLOWING USB CLOCK": "СЛЕДУЮ USB ЧАСАМ",
+    "SENDING USB CLOCK": "ШЛЮ USB ЧАСЫ",
 }
 
 # Whole-word tokens replaced inside composite (sprintf) strings when no exact match.

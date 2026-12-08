@@ -314,6 +314,7 @@ static MW_POOL uint32_t ui_fb32[240 * 240 / 4];   /* кадр: яркость 0.
 #define ui_fb ((uint8_t *)ui_fb32)
 static MW_POOL uint8_t ui_prev[240 * 240 / 2]; /* предыдущий кадр для дифф-блита, нибблы (2 пикселя/Б, чётный — старший): вдвое меньше пула, картинка та же */
 static int ui_prev_valid;   /* 0 = prev не заполнен (init/смена темы): блит копирует все полосы */
+static volatile int ui_force;   /* APP_REDRAW: рендер+блит на следующем проходе, не дожидаясь 33 мс кадра */
 static MW_POOL uint16_t strip[2][240 * 8];      /* двойной буфер: DMA читает один, пока заполняем другой */
 
 /* уровень 0..15 -> RGB565. 0 = DG1 (оригинал, белый на чёрном), 1..3 = DG2, MD, MM; — цветовые схемы GLO > COLOR.
@@ -491,6 +492,16 @@ void app_ui_init(void)
     ui_prev_valid = 0;   /* предыдущий кадр не заполнен: первый блит нарисует всё */
 }
 
+/* APP_REDRAW (mirror = true): зеркало просит перерисовать весь экран (пропущен кадр / запрос хоста).
+ * Дифф-блит в app_frame пропускает неизменённые полосы, поэтому одного worm_full_redraw мало —
+ * сбрасываем prev, и следующий UI-кадр поблитит все 30 полос, а зеркало их скопирует. */
+void app_redraw(void)
+{
+    ui_prev_valid = 0;
+    worm_full_redraw = 1;
+    ui_force = 1;   /* не ждать следующего 33-мс кадра: перерисовка нужна зеркалу сейчас */
+}
+
 /* Возврат в сток: HOME+SAVE 2 с -> режим обновления */
 #ifdef PLAT_HOST
 #define mworm_enter_uboot() do { plat_log("UPDATE MODE (HOME+SAVE)"); } while (0)
@@ -530,6 +541,11 @@ static const uint8_t ENC_WORM[NE] = {
     [EN_K1] = 2, [EN_K2] = 3, [EN_K3] = 4, [EN_K4] = 5,
 };
 
+/* MIDI clock in (GLO > SYNC): USB-MIDI real-time bytes. plat_ticks24 runs at PLAT_TICKS_PER_US = 24, the same
+ * number as clocks per quarter, so BPM = 60e6 / dt_ticks. First pulse after a gap only arms the measurement. */
+static uint32_t midi_clk_ticks;
+static uint8_t midi_clk_have;
+
 static void panel_input(void)
 {
     uint32_t i;
@@ -562,6 +578,24 @@ static void panel_input(void)
         uint32_t pkt; int port;
         while (plat_midi_in(&pkt, &port)) {
             uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu;
+            if (st >= 0xF0u) {                          /* system real-time: MIDI clock / transport (GLO > SYNC) */
+                if (st == 0xF8u) {
+                    if (W.sync) {
+                        uint32_t t = plat_ticks24();
+                        float bpm = 0.0f;
+                        if (midi_clk_have) {
+                            uint32_t dt = t - midi_clk_ticks;   /* 24 ticks/us -> 60e6/dt = BPM (24 PPQN) */
+                            if (dt >= 200000u && dt <= 2400000u) bpm = 60000000.0f / (float)dt;   /* 25..300 BPM */
+                        }
+                        midi_clk_ticks = t;
+                        midi_clk_have = 1;
+                        worm_sync_ext_clock(bpm);   /* 0 = импульс пришёл, интервал ещё не измерен */
+                    } else midi_clk_have = 0;
+                } else if (st == 0xFAu) { midi_clk_have = 0; worm_sync_ext_start(); }      /* START */
+                else if (st == 0xFBu) { midi_clk_have = 0; worm_sync_ext_continue(); }   /* CONTINUE */
+                else if (st == 0xFCu) { midi_clk_have = 0; worm_sync_ext_stop(); }       /* STOP */
+                continue;
+            }
             int ch = (int)(st & 0x0Fu);                /* GLO > MIDI IN: выбранный трек или T1-T6 = CH1-6 */
             if ((st & 0xF0u) == 0x90u && d2) {
                 worm_in_n++; worm_in_last = (unsigned)ch << 16 | d1 << 8 | d2;      /* экран USB host: видно, дошла ли нота до приложения */
@@ -583,7 +617,8 @@ void app_frame(void)
     /* картинку обновляем не чаще ~30 к/с: LCD по SPI 12 МГц всё равно не быстрее, а полный рендер + дифф стоят заметного CPU */
     static uint32_t ui_t0;
     const uint32_t ui_now = plat_ms();
-    const int ui_due = (uint32_t)(ui_now - ui_t0) >= 33u;
+    const int ui_due = (uint32_t)(ui_now - ui_t0) >= 33u || ui_force;
+    if (ui_force) ui_force = 0;
     if (ui_due) ui_t0 = ui_now;
     {   /* новое USB-MIDI подключение: слушатель ничего не знает о текущих программах/банках/CC — послать заново */
         static uint32_t midi_link_prev;

@@ -78,10 +78,10 @@
 #define MR_TIMEOUT_MS 6000u                           /* no request from the host this long: off */
 #define MR_INPUT_MS 20u                               /* input reports: 50 a second at most */
 #define MR_INPUT_IDLE_MS 500u                         /* and one this often anyway */
-#define MR_REDRAW_MS 50u                              /* dirty rows: the UI asked to draw again this often at most, */
-#define MR_REDRAW_ROOM (MRQ * 3u / 4u)                /* once the ring has this much room */
+#define MR_REDRAW_MS 15u                              /* dirty rows: the UI asked to draw again this often at most, */
+#define MR_REDRAW_ROOM (MRQ / 2u)                     /* once the ring has this much room (M-WORM: sooner, so a page flip converges in fewer, shorter slices) */
 #define MR_HASH(c) ((((uint32_t)(c)) * 40503u) >> 10 & 63u)
-#define MR_SEGW 30u                                   /* a row's segments: only the changed ones are sent */
+#define MR_SEGW 40u                                   /* a row's segments: only the changed ones are sent */
 #define MR_NSEG (MR_W / MR_SEGW)
 #define MR_MROWS 32u                                  /* rows a rect frame takes at most */
 #define MR_NIN 21u
@@ -94,6 +94,9 @@ static int mr_ctl_send(const uint8_t *p, uint32_t n);
 static void mr_redraw(void);
 static int mr_test(int on);
 
+/* The mirror's own state lives in .pool (M-WORM's .bss has ~300 B left) and the pool is not zeroed at boot,
+ * so it is cleared on the first request (mr_reset). Only the one-byte flag is in .bss (zeroed by crt0). */
+static uint8_t mr_init;
 static struct {
     uint8_t seq, ask_redraw;
     int link;
@@ -108,7 +111,7 @@ static struct {
     uint32_t pos;                                     /* the frame being coded: its length in mr_msg */
     /* counters (tests, the host's report) */
     uint32_t bytes, frames, rects, rows, drops, skipped, redraws, inputs, px;
-} mr;
+} mr PLAT_POOL;
 static struct {                                      /* the host's hands (cmd 0x54) */
     uint16_t btn;                                     /* held: bit B_* */
     uint32_t keys;                                    /* held: bit k */
@@ -116,11 +119,22 @@ static struct {                                      /* the host's hands (cmd 0x
     uint16_t master;                                  /* MASTER + 1; 0: the pot's */
     uint8_t seq, res, have;                           /* the last request's seq and answer (have: one since on) */
     uint32_t ops;                                     /* requests done (tests) */
-} mr_in;
-static uint32_t mr_seg[MR_H][MR_NSEG] PLAT_POOL;        /* what the viewer has: each row's segments' hashes */
-static uint32_t mr_mh[MR_MROWS][MR_NSEG];             /* the frame being coded: its rows' new hashes */
+} mr_in PLAT_POOL;
+/* 16-bit hashes, not 32: the pool has ~10 KB free and the mirror's state is ~6.8 KB this way (a collision in
+ * 1/65536 per segment only costs a stale segment until the next redraw). */
+static uint16_t mr_seg[MR_H][MR_NSEG] PLAT_POOL;      /* what the viewer has: each row's segments' hashes */
+static uint16_t mr_mh[MR_MROWS][MR_NSEG] PLAT_POOL;   /* the frame being coded: its rows' new hashes */
 static uint8_t mr_msg[6 + 5 + MR_CAP + MR_ROWMAX + 1] PLAT_POOL;
 static uint8_t mr_wire[2 + (sizeof mr_msg * 8u + 6u) / 7u] PLAT_POOL;
+
+static void mr_reset(void)
+{
+    memset(&mr, 0, sizeof mr);
+    memset(&mr_in, 0, sizeof mr_in);
+    memset(mr_seg, 0, sizeof mr_seg);
+    memset(mr_mh, 0, sizeof mr_mh);
+    mr_init = 1;
+}
 
 static int mr_bit(const uint32_t *m, uint32_t r) { return (int)(m[r >> 5] >> (r & 31u) & 1u); }
 static void mr_set(uint32_t *m, uint32_t r, int on)
@@ -167,12 +181,12 @@ static uint32_t mr_seal(uint32_t cmd, uint32_t n)
     return w;
 }
 
-static uint32_t mr_hash(const uint16_t *p, uint32_t w)   /* FNV-1a over the pixels */
+static uint16_t mr_hash(const uint16_t *p, uint32_t w)   /* FNV-1a over the pixels, folded to 16 bits */
 {
     uint32_t h = 2166136261u;
     while (w--)
         h = (h ^ *p++) * 16777619u;
-    return h;
+    return (uint16_t)(h ^ (h >> 16));
 }
 
 static void mr_op(uint32_t b) { mr_msg[mr.pos++] = (uint8_t)b; }
@@ -231,7 +245,7 @@ static int mr_send(uint32_t w)
 }
 
 /* row r (y + r) of a blit: its segments' hashes into sh, the changed ones' span s0..s1 (segments); 0: unchanged */
-static int mr_span(const uint16_t *row, uint32_t yr, int full, uint32_t *sh, uint32_t *s0, uint32_t *s1)
+static int mr_span(const uint16_t *row, uint32_t yr, int full, uint16_t *sh, uint32_t *s0, uint32_t *s1)
 {
     uint32_t i, known = full && mr_bit(mr.known, yr);
     *s0 = MR_NSEG;
@@ -253,7 +267,8 @@ static int mr_span(const uint16_t *row, uint32_t yr, int full, uint32_t *sh, uin
  * that changed since the viewer had them (a frame: rows whose changes fall in the same span) */
 static void mirror_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
 {
-    uint32_t r = 0, sh[MR_NSEG], s0, s1, have = 0, ch = 0;
+    uint32_t r = 0, s0, s1, have = 0, ch = 0;
+    uint16_t sh[MR_NSEG];
     int full = x == 0 && w == MR_W, drop = 0;
     if (!w || !h || x >= MR_W || y >= MR_H || w > MR_W)
         return;
@@ -465,6 +480,8 @@ static void mirror_cmd(uint32_t op)
     int link = mr_link();
     if (link < 0)
         return;
+    if (!mr_init)
+        mr_reset();                                   /* .pool is not zeroed at boot */
     mr.heard = plat_ms();
     if (op == 0) {
         mirror_off();
