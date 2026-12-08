@@ -4,17 +4,13 @@
 
 [Manual + firmware installer (RU/EN)](https://rawjungle.github.io/M-WORM/) / [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
-**Version 1.5.9** (8 December 2026) — stability and sound release on top of 1.5.1: fixes a
-batch of crash/data-loss bugs found by auditing the firmware, dense 128-step patterns on
-all tracks (MIDI included) now save in full, MIDI IN gets per-track channel routing
-(GLO → IN ROUTE, unique channels), the reverb is true stereo with a smoothly fading tail,
-the delay gains a fractional tap, stereo bounce and free TIME (HOME on the DELAY page
-toggles sync/free), wavetables get cubic morph/interpolation with DC removed from library
-cycles, automation holds 128 points with gliding transitions, LFO/FREE ENV depth is bipolar
-(−127…+127, default 0, WAVE defaults to TRI) with super-slow free speeds down to 0.005 Hz,
-swing no longer cuts retrigger rolls, and in synth mode the keyboard LEDs show the selected
-scale while off-scale keys stay silent. Sound, banks and presets stay compatible with 1.5.1;
-the firmware identity is still `FM-1_239300`.
+**Version 1.5.10** (8 December 2026) — follow-up to 1.5.9: the envelope/filter links moved
+to their own screen (double-click ENV to open it, K1–K4 knobs toggle AMP ENV / FLT ENV /
+FLT / ALL ENV directly), and the synth-mode scale highlight is now at full brightness.
+Everything else is 1.5.9 unchanged — stability fixes, dense patterns, MIDI IN routing,
+stereo reverb, free delay time, cubic wavetables, 128 automation points, bipolar LFO
+depth. Sound, banks and presets stay compatible with 1.5.9; the firmware identity is
+still `FM-1_239300`.
 
 ---
 

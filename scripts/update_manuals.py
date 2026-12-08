@@ -26,13 +26,14 @@ CSS_EXTRA = (
 )
 
 RU = {
-    "title": "M-WORM — руководство пользователя 1.5.9",
+    "title": "M-WORM — руководство пользователя 1.5.10",
     "hero_old": "Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
     "hero_new": "Руководство пользователя грувбокса на базе M-VAVE FM-1: шесть дорожек, синтез, секвенсор, эффекты, MIDI и USB.",
-    "ver": "Версия 1.5.9 · 8 декабря 2026",
+    "ver": "Версия 1.5.10 · 8 декабря 2026",
     "nav_old": '<a href="#cheat">Шпаргалка</a>',
-    "nav_new": '<a href="#new159">Что нового в 1.5.9</a><a href="#new151">Что нового в 1.5.1</a><a href="#ui">Экран 1.5</a><a href="#cheat">Шпаргалка</a>',
+    "nav_new": '<a href="#new1510">Что нового в 1.5.10</a><a href="#new159">Что нового в 1.5.9</a><a href="#new151">Что нового в 1.5.1</a><a href="#ui">Экран 1.5</a><a href="#cheat">Шпаргалка</a>',
     "nav159": '<a href="#new159">Что нового в 1.5.9</a>',
+    "nav1510": '<a href="#new1510">Что нового в 1.5.10</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div></div>',
     "cheat_new": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div>'
                  '<div class="k"><kbd>REC 0.4 с</kbd><span>Live Record (запись налету)</span></div>'
@@ -89,17 +90,20 @@ RU = {
 """,
     "fx_add159": """<p><b>Delay TIME</b>: значения 0–4 — деления от темпа (1/16…1/2), 5 и выше — свободное время 10 мс–0.5 с. Переключение sync/free — нажатием <kbd>HOME</kbd> на странице DELAY (без скачка времени). Эхо стерео (отскок L→R); <b>Reverb</b> — стерео (8 гребёнок), хвост затухает плавно в ноль.</p>
 """,
-    "footer": "M-WORM 1.5.9 · 8 декабря 2026 · руководство пользователя",
+    "env_add1510": """<p><b>LINK-экран:</b> двойной клик <kbd>ENV</kbd> открывает экран объединений — ручки <kbd>K1–K4</kbd> прямо на экране включают/отключают AMP ENV / FLT ENV / FLT / ALL ENV (ведомые параметры при включённом объединении игнорируются). Одиночный клик <kbd>ENV</kbd> возвращает в меню огибающих.</p>
+""",
+    "footer": "M-WORM 1.5.10 · 8 декабря 2026 · руководство пользователя",
 }
 
 EN = {
-    "title": "M-WORM — User Manual 1.5.9",
+    "title": "M-WORM — User Manual 1.5.10",
     "hero_old": "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
     "hero_new": "User manual for the M-VAVE FM-1 groovebox: six tracks, synthesis, sequencer, effects, MIDI and USB.",
-    "ver": "Version 1.5.9 · 8 December 2026",
+    "ver": "Version 1.5.10 · 8 December 2026",
     "nav_old": '<a href="#cheat">Shortcuts</a>',
-    "nav_new": '<a href="#new159">What\'s new in 1.5.9</a><a href="#new151">What\'s new in 1.5.1</a><a href="#ui">The 1.5 screen</a><a href="#cheat">Shortcuts</a>',
+    "nav_new": '<a href="#new1510">What\'s new in 1.5.10</a><a href="#new159">What\'s new in 1.5.9</a><a href="#new151">What\'s new in 1.5.1</a><a href="#ui">The 1.5 screen</a><a href="#cheat">Shortcuts</a>',
     "nav159": '<a href="#new159">What\'s new in 1.5.9</a>',
+    "nav1510": '<a href="#new1510">What\'s new in 1.5.10</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>YES / NO</span></div></div>',
     "cheat_new": '<kbd>OCT +/−</kbd><span>YES / NO</span></div>'
                  '<div class="k"><kbd>REC 0.4 s</kbd><span>Live Record</span></div>'
@@ -156,7 +160,9 @@ EN = {
 """,
     "fx_add159": """<p><b>Delay TIME</b>: values 0–4 are tempo divisions (1/16…1/2), 5 and up is free time 10 ms–0.5 s. Press <kbd>HOME</kbd> on the DELAY page to toggle sync/free (no time jump). The echo bounces L→R in stereo; <b>Reverb</b> is stereo (8 combs) with a smoothly fading tail.</p>
 """,
-    "footer": "M-WORM 1.5.9 · 8 December 2026 · user manual",
+    "env_add1510": """<p><b>LINK screen:</b> double-click <kbd>ENV</kbd> opens the links screen — knobs <kbd>K1–K4</kbd> right on it toggle AMP ENV / FLT ENV / FLT / ALL ENV (a linked follower's own settings are ignored while the link is on). A single <kbd>ENV</kbd> press returns to the envelopes menu.</p>
+""",
+    "footer": "M-WORM 1.5.10 · 8 December 2026 · user manual",
 }
 
 # Section id -> (text block, marker used to detect an earlier run)
@@ -169,6 +175,7 @@ ADDITIONS = [
     ("glo", "glo_add159", "data-added=\"in-route\""),
     ("lfo", "lfo_add159", "data-added=\"lfo-depth159\""),
     ("fx", "fx_add159", "data-added=\"delay-free159\""),
+    ("env", "env_add1510", "data-added=\"link-screen\""),
 ]
 
 
@@ -181,6 +188,12 @@ RU["new159_section"] = """<section id="new159"><header><h2>Что нового �
 """
 
 EN["new159_section"] = """<section id="new159"><header><h2>What's new in 1.5.9</h2><span class="tag">1.5.9</span></header><p>1.5.9 is a release on top of 1.5.1: stability, dense patterns, MIDI IN routing and sound. The package format and the identity <code>FM-1_239300</code> are unchanged, banks and presets stay compatible.</p><ul><li><b>Stability and data safety.</b> A batch of bugs is fixed: crash on a damaged bank file, pattern-cache overflow, lost edits in a deferred preset save, flash writes during playback on an encoder bank switch, lost LIVE settings, stuck notes.</li><li><b>Dense patterns.</b> All 128 steps on every track (MIDI tracks included) now save in full.</li><li><b>MIDI IN ROUTE.</b> Global settings, tab 8: each of T1–T6 gets its own input channel (OFF or 1–16, no repeats), BY CHANNEL mode.</li><li><b>Modulation indication.</b> The knob ring shows by assignment, list-type parameters get a marker dot, and FX modulation sums all tracks.</li><li><b>LFO / FREE ENV.</b> Depth is bipolar (−127…+127, center 0), defaults to 0; WAVE defaults to TRI; free speed is exponential down to 0.005 Hz.</li><li><b>Swing + retrigger.</b> Rolls are no longer cut by swing.</li><li><b>Keyboard and scale.</b> In synth mode, scale keys are LED-lit at their real positions and off-scale keys don't play.</li><li><b>Reverb and delay.</b> Stereo reverb (8 combs) with a smoothly fading tail; delay with fractional tap (no zipper), stereo bounce and free TIME (HOME on the DELAY page).</li><li><b>Wavetable.</b> Cubic frame morph and sample interpolation; DC removed from library tables.</li><li><b>Automation.</b> Up to 128 points per track, smooth transitions between steps.</li><li><b>Site.</b> One page: language choice, manual and a firmware installer with the package embedded.</li></ul><div class="note"><b>Updating</b>Flash 1.5.9 over 1.5.1 as usual; banks, patterns and presets are kept.</div></section>
+"""
+
+RU["new1510_section"] = """<section id="new1510"><header><h2>Что нового в 1.5.10</h2><span class="tag">1.5.10</span></header><p>1.5.10 — выпуск поверх 1.5.9. Формат пакета и identity <code>FM-1_239300</code> не менялись, банки и пресеты совместимы.</p><ul><li><b>Экран LINK.</b> Объединения огибающих/фильтров переехали с вкладки FLT на отдельный экран: двойной клик <kbd>ENV</kbd> открывает его, ручки <kbd>K1–K4</kbd> прямо на экране включают/отключают AMP ENV / FLT ENV / FLT / ALL ENV; одиночный клик ENV возвращает в меню огибающих.</li><li><b>Подсветка гаммы на максимум.</b> В режиме синтезатора клавиши гаммы горят ярко (в 1.5.9 были тусклыми).</li></ul><div class="note"><b>Обновление</b>Прошивка ставится поверх 1.5.9 обычным способом; банки, паттерны и пресеты сохраняются.</div></section>
+"""
+
+EN["new1510_section"] = """<section id="new1510"><header><h2>What's new in 1.5.10</h2><span class="tag">1.5.10</span></header><p>1.5.10 is a release on top of 1.5.9. The package format and the identity <code>FM-1_239300</code> are unchanged, banks and presets stay compatible.</p><ul><li><b>LINK screen.</b> The envelope/filter links moved from the FLT tab to their own screen: double-click <kbd>ENV</kbd> to open it, knobs <kbd>K1–K4</kbd> right on the screen toggle AMP ENV / FLT ENV / FLT / ALL ENV; a single ENV press returns to the envelopes menu.</li><li><b>Full-brightness scale highlight.</b> In synth mode, scale keys now light at full brightness (they were dim in 1.5.9).</li></ul><div class="note"><b>Updating</b>Flash 1.5.10 over 1.5.9 as usual; banks, patterns and presets are kept.</div></section>
 """
 
 def section_bounds(html: str, sid: str):
@@ -239,9 +252,11 @@ def apply(path: Path, text: dict) -> None:
                             f'<p class="ver">{text["ver"]}</p><div class="row">', 1)
 
     # Navigation and CSS (idempotent: add the 1.5 links only once).
-    if 'href="#new159"' not in html:
-        if 'href="#new151"' in html:
-            html = html.replace('<a href="#new151">', text["nav159"] + '<a href="#new151">', 1)
+    if 'href="#new1510"' not in html:
+        if 'href="#new159"' in html:
+            html = html.replace('<a href="#new159">', text["nav1510"] + '<a href="#new159">', 1)
+        elif 'href="#new151"' in html:
+            html = html.replace('<a href="#new151">', text["nav1510"] + text["nav159"] + '<a href="#new151">', 1)
         elif text["nav_old"] in html:
             html = html.replace(text["nav_old"], text["nav_new"], 1)
     if ".ver{" not in html:
@@ -256,6 +271,8 @@ def apply(path: Path, text: dict) -> None:
         html = html.replace('<section id="new">', text["new151_section"] + '<section id="new">', 1)
     if 'id="new159"' not in html and 'id="new151"' in html:
         html = html.replace('<section id="new151">', text["new159_section"] + '<section id="new151">', 1)
+    if 'id="new1510"' not in html and 'id="new159"' in html:
+        html = html.replace('<section id="new159">', text["new1510_section"] + '<section id="new159">', 1)
     if 'id="new"' not in html:
         html = html.replace('<section id="cheat">', text["new_section"] + '<section id="cheat">', 1)
     if 'id="ui"' not in html:

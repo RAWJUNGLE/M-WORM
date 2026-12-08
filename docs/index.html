@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>M-WORM 1.5.9</title>
+<title>M-WORM 1.5.10</title>
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0e0e0d;--bar:#151514;--card:#171716;--line:#2c2b27;--fg:#ecebe4;--mut:#9a988d;
@@ -83,14 +83,14 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
       <button type="button" class="big" id="pick-ru" lang="ru">Русский</button>
       <button type="button" class="big" id="pick-en" lang="en">English</button>
     </div>
-    <div class="ver">M-WORM 1.5.9 · FM-1_239300</div>
+    <div class="ver">M-WORM 1.5.10 · FM-1_239300</div>
   </div>
 </section>
 
 <!-- app: two tabs -->
 <div id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
   <header class="bar">
-    <a class="brand" href="#" onclick="return false">M<b>-</b>WORM<small>1.5.9</small></a>
+    <a class="brand" href="#" onclick="return false">M<b>-</b>WORM<small>1.5.10</small></a>
     <nav class="tabs" aria-label="M-WORM">
       <button type="button" data-tab="manual" id="tab-manual">Руководство</button>
       <button type="button" data-tab="flash" id="tab-flash">Прошивка</button>
@@ -124,7 +124,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
         <ul id="portlist" class="small"></ul>
         <p id="pickstatus" role="status"></p>
       </div>
-      <p class="small" id="f-pkg">FM-1_239300 · 1.5.9</p>
+      <p class="small" id="f-pkg">FM-1_239300 · 1.5.10</p>
     </div></div>
   </main>
 </div>
@@ -760,7 +760,7 @@ class Updater {
 <script>
 (function(){
 "use strict";
-var PRODUCT = "FM-1_239300", VERSION = "1.5.9", SHA256 = "b61e999dcaa31fd8b52f1734fca1ecd4af05fb28fb7e5a4605a326401ebc88fc";
+var PRODUCT = "FM-1_239300", VERSION = "1.5.10", SHA256 = "b61e999dcaa31fd8b52f1734fca1ecd4af05fb28fb7e5a4605a326401ebc88fc";
 var STR = {
   ru: {
     manual: "Руководство", flash: "Прошивка",
