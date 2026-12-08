@@ -962,6 +962,7 @@ static const char *const LANG_RU[]={
 };
 #define LANG_N 478
 static const char *const TOK_EN[]={
+"WAVETABLE",
 "PATTERN",
 "MASTER",
 "AUDIO",
@@ -980,6 +981,7 @@ static const char *const TOK_EN[]={
 "WT",
 };
 static const char *const TOK_RU[]={
+"\x92" "\x80" "\x81" "\x8b" "\x88" "\x97" "\x8d" "\x8e" " " "\x82" "\x8e" "\x8b" "\x8d" "\x8e" "\x82" "\x8e" "\x89",
 "\x8f" "\x80" "\x92" "\x92" "\x85" "\x90" "\x8d",
 "\x8c" "\x80" "\x91" "\x92" "\x85" "\x90",
 "\x80" "\x93" "\x84" "\x88" "\x8e",
@@ -997,4 +999,4 @@ static const char *const TOK_RU[]={
 "\x82" "\x80",
 "\x92" "\x82",
 };
-#define TOK_N 16
+#define TOK_N 17
