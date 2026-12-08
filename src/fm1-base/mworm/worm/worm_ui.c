@@ -9,7 +9,7 @@
 #define DR_MD_MAX (DR_MD_NM-1)
 #include "worm_wt.h"
 #define GWHITE 15   /* «белый» в градациях серого (яркость кадра 0..15) */
-enum { S_NOTE,S_OSC,S_AMP,S_FLT,S_LFO,S_ENV,S_FX,S_BANK,S_PTN,S_SPG,S_GRID,S_PLAY,S_MT,S_SCL,S_MET,S_VOX,S_PRE,S_ALG,S_SAV,S_ARP,S_EUCL,S_LIVE,S_SET,S_MID,S_MCC,S_GRIDSZ,S_LMAC,S_LSEQ };
+enum { S_NOTE,S_OSC,S_AMP,S_FLT,S_LFO,S_ENV,S_FX,S_BANK,S_PTN,S_SPG,S_GRID,S_PLAY,S_MT,S_SCL,S_MET,S_VOX,S_PRE,S_ALG,S_SAV,S_ARP,S_EUCL,S_LIVE,S_SET,S_MID,S_MCC,S_GRIDSZ,S_LMAC,S_LSEQ,S_LNK };
 unsigned worm_out_n = 0, worm_out_drop = 0, worm_usbh_txd = 0, worm_out_room = 0, worm_usbh_line = 0; unsigned worm_in_n = 0, worm_in_last = 0; int worm_in_rt = 0; unsigned worm_usbh_rx = 0, worm_usbh_raw = 0; unsigned worm_usbh_dbg = 0; int worm_usbh_msg = 0; int worm_usbh = 0; int worm_battery = -1; int worm_charging = 0;
 int worm_uac_x[6];
 int worm_uac_und = 0, worm_uac_miss = 0, worm_max_us = 0;   /* USB-запись: опустошения кольца / пропуски пакета; самый долгий блок рендера, мкс (app.c) */
@@ -17,7 +17,7 @@ int worm_lim_db = 0;   /* сжатие лимитера мастера, дБ (ap
 int worm_cpu_pct = 0; int worm_xruns = 0;   /* загрузка аудио-рендера (% бюджета блока) и число xruns: заполняет app.c, показывает экран BPM */
 static int drum_trk(void){return !W.mid&&worm_drum_algo(W.p[P_OA]);}   /* FM-DRUM / MD: у дорожки нет фильтров — OP4 (FILTER) недоступна */
 static uint8_t proj_pend;   /* настройки GLO, которые хранятся в проекте: во время игры пишем во флеш после STOP (стирание сектора останавливает аудио) */
-static uint8_t route_pend[6]; static int route_row;   /* IN ROUTE: черновик роутинга + выбранная строка трека */
+static uint8_t route_pend[6]; static int route_row; static uint32_t env_dbl_t, env_press_t;   /* последний короткий тап ENV и момент нажатия — двойной клик открывает LINK, удержание — страницы */   /* LINK: выбранная строка; env_dbl_t — время последнего клика ENV (двойной клик — экран LINK) */   /* IN ROUTE: черновик роутинга + выбранная строка трека */
 static int route_next(int t,int dir){int v=route_pend[t];for(int k=0;k<17;k++){v+=dir>0?1:-1;if(v>16)v=0;if(v<0)v=16;int used=0;for(int o=0;o<NTRK;o++)if(o!=t&&route_pend[o]==v)used=1;if(!used)return v;}return route_pend[t];}   /* следующий свободный канал (0 = выкл); повторы запрещены */
 static int ui_chold=-1,ui_chold_i=-1,ui_phold=-1,ui_pact,ui_rec_live,ui_rec_auto,ui_rec_arm;static uint32_t ui_rec_t0;   /* удержанный канал (SEL) / паттерн (выбор); REC: удержание = запись на лету (защёлкивается по отпусканию) */
 #define KEY_OP6 13    /* F#4 (нота 66): OP6 — копировать */
@@ -682,6 +682,9 @@ static void lm_cellval(const lm_set_t *S,int i,float *nm,char *v){int val,mn,mx;
  if(worm_lm_get(S->id[i],S->trk[i],&val,&mn,&mx)){*nm=mx>mn?(float)(val-mn)/(float)(mx-mn):0;worm_lm_fmt(S->id[i],val,v);}else strcpy(v,"-");}
 static int lm_chain_bars(void){static const uint8_t cb[9]={0,0,0,0,1,2,4,8,16};int c=worm_lm_chain;if(c==0)return 0;if(c<=3)return worm_lm_pass_bars()*(c==1?1:c==2?2:4);return cb[c];}
 /* LIVE: 6 макро-ячеек (подпись-ручка инверсией, параметр, полоса, значение, дорожка), ниже паттерн, доли, удержанные эффекты */
+static void lnk_draw(void){static const char *LN[4]={"AMP ENV","FLT ENV","FLT","ALL ENV"};
+ /* линки — прямо на ручках K1-K4: дуга полная = ON, пустая = OFF */
+ for(int i=0;i<4;i++){int on=(W.tr[W.pat].lnk>>i)&1;gknob(i,on?1.f:0.f,LN[i],on?"ON":"OFF",0,on?1.f:0.f,0);} }
 static void live_draw(void){char b[40],v[24];const lm_set_t *S=worm_lm_active();
  for(int i=0;i<NLM;i++){int cx=6+(i%3)*77,cy=22+(i/3)*58;float nm;lm_cellval(S,i,&nm,v);
   gbox(cx,cy,74,54,15);grect(cx,cy,28,13,15);ft(cx+14,cy+10,LMN[i],FT11B,1,0);
@@ -748,6 +751,7 @@ static void screen(void){char b[64];
  char t[40],r[24];strcpy(t,base);r[0]=0;if(nt>1)sprintf(r,"%d/%d",act+1,nt);
  if(U.scr==S_LFO)sprintf(t,W.mid?"CC LFO%d":"LFO%d",U.lfo+1);
  if(U.scr==S_FX)sprintf(r,"F%d",U.tab+1);
+ if(U.scr==S_LNK)strcpy(t,"ENV LINKS");
  if(U.scr==S_SET){static const char *SN[8]={"AUDIO","MIDI","SPEAKER","USB","COLOR","SEQ","MIDI IN","IN ROUTE"};strcpy(t,"SETTINGS");sprintf(r,"%s %d/8",SN[U.tab%8],U.tab+1);}
  if(U.scr==S_SPG||U.scr==S_GRID)sprintf(r,"%d/%d",vp()+1,W.p[P_GPG]);
  if(U.scr==S_PTN){sprintf(t,"PATTERN %c%02d",'A'+W.bank,W.slot+1);}if(U.scr==S_BANK)sprintf(r,"%c",'A'+W.bank);
@@ -763,10 +767,10 @@ static void screen(void){char b[64];
   for(int i=0;i<vis;i++){int k=top+i,y=26+i*28,s=k==sel,c=s?0:15;if(s)grect(3,y,222,24,15);else gbox(3,y,222,24,15);sprintf(b,"%d",k+1);ft(12,y+19,b,FT20B,0,c);ft(52,y+16,worm_algo_names[worm_algo_list[k]],FT11,0,c);}
   if(NALG>vis){int trH=vis*28-4,thumbH=trH*vis/NALG,ty=26+(trH-thumbH)*top/(NALG-vis);gbox(229,26,6,trH,GG);grect(229,ty,6,thumbH,15);}   /* полоса прокрутки */
   foot_l="OCT- CANCEL";foot_r="OCT+ APPLY";}
- else if(U.scr==S_LIVE)live_draw();else if(U.scr==S_LMAC)lmac_draw();else if(U.scr==S_LSEQ)lseq_draw();
+ else if(U.scr==S_LIVE)live_draw();else if(U.scr==S_LMAC)lmac_draw();else if(U.scr==S_LSEQ)lseq_draw();else if(U.scr==S_LNK)lnk_draw();
  else if(U.scr==S_SAV)save_draw();
  else panel();
- int w[4];widgets(w);if(!mt_view()&&U.scr!=S_LIVE&&U.scr!=S_LMAC&&U.scr!=S_LSEQ&&U.scr!=S_VOX&&(U.scr<S_BANK||(U.scr>=S_SPG&&U.scr!=S_PRE&&U.scr!=S_ALG&&U.scr!=S_SAV&&U.scr!=S_SET&&U.scr!=S_MT)))for(int i=0;i<4;i++)wdraw(i,w[i]);
+ int w[4];widgets(w);if(!mt_view()&&U.scr!=S_LIVE&&U.scr!=S_LMAC&&U.scr!=S_LSEQ&&U.scr!=S_LNK&&U.scr!=S_VOX&&(U.scr<S_BANK||(U.scr>=S_SPG&&U.scr!=S_PRE&&U.scr!=S_ALG&&U.scr!=S_SAV&&U.scr!=S_SET&&U.scr!=S_MT)))for(int i=0;i<4;i++)wdraw(i,w[i]);
  chrome_foot();
  /* DEST выпадающий список: полноэкранное меню поверх всего */
  if(U.dest_show){
@@ -927,7 +931,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
             }
         } else {
             /* synth-режим: клавиши гаммы подсвечены ярко по фактическим позициям нот, вне гаммы — тёмные (и не играют, см. worm_ui_key) */
-            if (W.p[P_GSC] > 0 && !W.mid) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) k |= 1u << i;
+            if (W.p[P_GSC] > 0 && !W.mid && U.scr != S_LNK) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) k |= 1u << i;
             /* зажатые клавиши (играющие ноты) — дышат (пульсируют), а не произвольная клавиша от ручки */
             for (int i = 0; i < 27; i++) if (U.lv[i] >= 0) bk |= 1u << i;
         }
@@ -1022,6 +1026,7 @@ static void knob(int j,int d){int w[4];widgets(w);int id=w[j];if(id<0)return;con
  setv(id,val(id)+d*st);}
 void worm_ui_enc(int id,int d){if(U.tc)U.tc_t0=worm_ui_now;   /* кручение ручек тоже продлевает окно TRIG (раньше гасло через 10 с посреди настройки) */
  if(lm_on&&lm_enc(id,d))return;
+ if(U.scr==S_LNK&&!W.mid){if(id>=2&&id<=5)W.tr[W.pat].lnk^=(uint8_t)(1<<(id-2));else return;worm_full_redraw=1;return;}   /* LINK: каждая ручка K1-K4 — тумблер своего объединения */
  if(id>=2&&id<=5){knob(id-2,d);return;}
  if(id==0&&U.map){ /* SELECT в режиме LFO MAP: выбрать LFO (1..NLFO) */
   U.map_lfo+=d;if(U.map_lfo<0)U.map_lfo=0;if(U.map_lfo>NLFO-1)U.map_lfo=NLFO-1;U.lfo=U.map_lfo;return;}
@@ -1179,6 +1184,9 @@ void worm_ui_button(int b,int dn){
  if(b==7&&!dn&&glo_back){glo_back=0;if(!U.hold_op&&U.scr==S_SET){confirm_cancel();U.scr=U.set_prev;U.tab=U.set_tab;worm_full_redraw=1;}}   /* GLO: короткое повторное нажатие (при отпускании) - назад на прежнее меню; удержание остаётся для страниц */
  if(b==2||b==4||b==5||b==7||b==10||b==11){ if(!dn){U.hold_op=0;U.hold_op_t=-1;} }
  /* LFO: короткое нажатие — меню LFO (при отпускании); удержание ~0.5 c — LFO MAP в текущем меню (меню НЕ открывается) */
+ if(b==4&&!W.mid&&!drum_trk()){   /* ENV: двойной короткий тап — экран LINK (решение по отпусканию: длинный hold для страниц ENV не страдает) */
+  if(dn)env_press_t=worm_ui_now;
+  else if(worm_ui_now-env_press_t<250u){ if(U.scr==S_ENV&&worm_ui_now-env_dbl_t<400u){env_dbl_t=0;to(S_LNK);U.hold_op_t=0;return;} env_dbl_t=worm_ui_now; } }
  if(b==5){ if(dn){U.lfo_hold_t=worm_ui_now+1u;if(U.scr==S_LFO)U.hold_op_t=0;}   /* в меню LFO удержание показывает 1..8 на белых клавишах (как у других меню) */
   else{int tap=U.lfo_hold_t!=0&&!U.map;U.lfo_hold_t=0;if(U.map){U.map=0;worm_full_redraw=1;}else if(tap){if(U.scr!=S_LFO)to(S_LFO);}}   /* короткое нажатие открывает меню LFO; сам LFO 1..8 — удержание LFO + белая клавиша, повторный клик ничего не листает */
   return; }
@@ -1208,7 +1216,7 @@ void worm_ui_button(int b,int dn){
   case 2: /* FX — настройка эффектов (удержание: страницы) */
    if(W.mid)break;   /* у MIDI-дорожки нет звука */
    to(S_FX);U.hold_op_t=0;break;
-  case 4: /* ENV — Envelope; страницы OSC1 / OSC2 / FREE — удержание ENV + белая клавиша (ENV фильтров — на страницах FLT) */
+  case 4: /* ENV — Envelope; страницы OSC1 / OSC2 / FREE — удержание ENV + белая клавиша (ENV фильтров — на страницах FLT); двойной клик — экран LINK */
    if(W.mid||drum_trk())break;   /* FM-DRUM / MD: ENV голоса нет (огибающая — в движке), кнопка неактивна */
    if(U.scr!=S_ENV){to(S_ENV);U.env=0;}   /* страницы ENV (OSC1 / OSC2 / FREE) — удержание ENV + белая клавиша; повторный клик ничего не листает */
    U.hold_op_t=0;break;

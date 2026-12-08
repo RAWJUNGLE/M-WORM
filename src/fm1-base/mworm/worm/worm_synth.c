@@ -268,7 +268,9 @@ static uint32_t st_a0, st_w1, st_w2;              /* последний блок
 
 /* one ADSR stage per block; ids 0 attack, 1 decay->sustain, 3 release */
 static void env_step(voice_t *v, int k, const int16_t *tp, int t, int bl) {
- const int b = P_E0A + k * 4; const float bs = (float)bl * (1.f / (float)BL);
+ int src = k; const int lnk = W.tr[t].lnk;   /* FLT LINK: объединённые огибающие едут по временам главной */
+ if (k < 4) { if (lnk & LNK_ALLENV) src = 0; else if (k == 3 && (lnk & LNK_AMPENV)) src = 0; else if (k == 2 && (lnk & LNK_FLTENV)) src = 1; }
+ const int b = P_E0A + src * 4; const float bs = (float)bl * (1.f / (float)BL);
  float *e = &v->env[k];
  if (v->st[k] == 0) { *e += (float)BL / ((float)WORM_FS * ET((int)(mp(v, tp, t, b) + .5f))) * bs; if (*e >= 1.f) { *e = 1.f; v->st[k] = 1; } }
  else if (v->st[k] == 1) { float x = (float)BL / ((float)WORM_FS * (ET((int)(mp(v, tp, t, b + 1) + .5f)) * (1.f / 3.f))) * bs, c = x / (1.f + x);
@@ -402,8 +404,8 @@ static void svf_stage(float *x, int n, float *st, float a1, float a2, float a3, 
 
 /* Фильтр q (0 = F1, 1 = F2) на буфере x: cutoff (+ENV) сглажен в ln-Hz, коэффициенты TPT раз в блок. */
 static void flt_run(voice_t *v, const int16_t *tp, int t, int q, float *x, int bl, const float *ev, const float *vl, const float *dr, int first) {
- const int b = q ? P_F2C : P_F1C; int ty = (int)(mp(v, tp, t, b + 2) + .5f); if (ty < 1) { memset(v->svf[q], 0, sizeof v->svf[q]); return; } if (ty > 3) ty = 3;
- const float w = mp(v, tp, t, q ? P_F2W : P_F1W) * (1.f / 127.f); if (w <= 0.f) { memset(v->svf[q], 0, sizeof v->svf[q]); return; }   /* выключен — состояние не замораживаем: иначе ring-check никогда не отпустит голос, а включение даст тычок */
+ const int b = q && !(W.tr[t].lnk & LNK_FLT) ? P_F2C : P_F1C;   /* FLT LINK: F2 берёт параметры F1 */ int ty = (int)(mp(v, tp, t, b + 2) + .5f); if (ty < 1) { memset(v->svf[q], 0, sizeof v->svf[q]); return; } if (ty > 3) ty = 3;
+ const float w = mp(v, tp, t, q && !(W.tr[t].lnk & LNK_FLT) ? P_F2W : P_F1W) * (1.f / 127.f); if (w <= 0.f) { memset(v->svf[q], 0, sizeof v->svf[q]); return; }   /* выключен — состояние не замораживаем: иначе ring-check никогда не отпустит голос, а включение даст тычок */
  float lt = LN20 + mp(v, tp, t, b) * (1.f / 127.f) * 6.9077553f + (mp(v, tp, t, b + 3) - 64.f) * (1.f / 64.f) * 2.7725887f * ev[q + 1];
  lt = fclamp(lt, LN20, 9.8f); v->fcl[q] += (lt - v->fcl[q]) * (first ? 1.f : .84f);
  const float Q = .5f + mp(v, tp, t, b + 1) * (1.f / 127.f) * 18.f, g = tanf(3.14159265f * expf(v->fcl[q]) * (1.f / (float)WORM_FS)), kq = 1.f / Q;

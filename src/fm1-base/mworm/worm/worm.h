@@ -242,7 +242,7 @@ typedef struct {
      * p[NP] — звуковой патч дорожки (OSC1/OSC2, AMP, ADSR1/2, FLT1/2, LFO, SEND-уровни).
      * len/dir/spd/swg/pg/vp — режимы секвенсора (per-track).
      * aut[]/naut — записанные вращения ручек (automation) этого трека. */
-    struct { int16_t p[NP]; int16_t len, dir, spd, swg, pg, vp; int16_t mute; auto_pt_t aut[NAUT]; int16_t naut; } tr[NTRK];
+    struct { int16_t p[NP]; int16_t len, dir, spd, swg, pg, vp; int16_t mute; auto_pt_t aut[NAUT]; int16_t naut; uint8_t lnk; } tr[NTRK];   /* lnk — биты объединения (FLT LINK): 1=E3 за E0, 2=E2 за E1, 4=F2 за F1, 8=все ADSR за E0 */
     int cur_run;   /* бегунок STEP SEQUENCER (REC): позиция бегает, звука нет */
     int trk_step[NTRK];   /* текущий шаг каждого трека (для automation-интерполяции в голосовом цикле) */
     uint32_t beat_ph;   /* фаза четверти (0..0xFFFFFFFF): для BPM-мигания LED, sample-accurate */
@@ -281,6 +281,10 @@ float worm_fx_mod(int id);                       /* суммарная LFO-мо�
 float worm_lfo_rate_free(int v);                 /* свободная скорость LFO (Гц) по SPEED 0..127, с супермедленным низом */
 float worm_delay_free(int v);                    /* свободное время дилея (сек) по TIME 5..127: 10 мс..0.5 с экспонентой */
 extern uint8_t worm_midi_in_map[6];              /* MIDI IN BY CHANNEL: входной канал каждого звукового трека (1..16, 0 = выкл), без повторов */
+#define LNK_AMPENV 1   /* E3 (AMP OSC2) следует за E0 */
+#define LNK_FLTENV 2   /* E2 (FLT2 ENV) следует за E1 */
+#define LNK_FLT    4   /* F2 следует за F1 (cutoff/reso/type/wet/env) */
+#define LNK_ALLENV 8   /* все ADSR E0..E3 следуют за E0 */
 #define NENV 5     /* огибающие дорожки: E0 = amp OSC1, E3 = amp OSC2, E1/E2 = фильтры 1/2, E4 = свободная (DEST-маппинг) */
 int  worm_step_lock_get(const step_t *s, int id, int *v);
 void worm_step_lock_set(step_t *s, int id, int v);

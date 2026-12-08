@@ -180,7 +180,7 @@ static void trk_default(int t){
  memset(&W.pats[t],0,sizeof W.pats[t]);worm_patch_default(W.tr[t].p);
  W.tr[t].len=worm_pinfo[P_GLN].def;W.tr[t].dir=worm_pinfo[P_GDR].def;W.tr[t].spd=worm_pinfo[P_GSX].def;
  W.tr[t].swg=worm_pinfo[P_GSW].def;W.tr[t].pg=worm_pinfo[P_GPG].def;W.tr[t].vp=worm_pinfo[P_GVP].def;
- worm_trk_mute(t,0);W.tr[t].naut=0;memset(W.tr[t].aut,0,sizeof W.tr[t].aut);}
+ worm_trk_mute(t,0);W.tr[t].naut=0;W.tr[t].lnk=0;memset(W.tr[t].aut,0,sizeof W.tr[t].aut);}
 static uint8_t *pack_rec(uint8_t *o,const uint8_t *lim){
  if(!cur_nonempty())return o;                                 /* пустой паттерн: len = 0 */
  for(int t=0;t<ST_TRK0;t++)if(!(o=pack_trk(o,lim,t)))return 0;
@@ -198,8 +198,11 @@ static uint8_t *pack_rec(uint8_t *o,const uint8_t *lim){
   if(o+3>lim)return 0;*o++=BPM_TAG;*o++=(uint8_t)(b&0xFF);*o++=(uint8_t)(b>>8);}
  /* набор макросов LIVE этого паттерна (хвост после BPM; нет хвоста — паттерн играет набором банка; старые прошивки хвост игнорируют) */
  if(worm_lm_own){if(o+19>lim)return 0;o+=worm_lm_store_pack(o);}
+ {int any=0;for(int t=0;t<NTRK;t++)if(W.tr[t].lnk)any=1;   /* FLT LINK: хвост 0xBA + байт линков на трек (старые прошивки игнорируют) */
+  if(any){if(o+1+NTRK>lim)return 0;*o++=0xBAu;for(int t=0;t<NTRK;t++)*o++=W.tr[t].lnk;}}
  return o;}
 static int unpack_rec(const uint8_t *o,const uint8_t *e){worm_aut_gen++;   /* новые точки automation: синт сбросит кеш */
+ for(int t=0;t<NTRK;t++)W.tr[t].lnk=0;   /* FLT LINK: без хвоста 0xBA — не объединены */
  for(int t=ST_TRK0;t<NTRK;t++)trk_default(t);                 /* дорожки 5-6 берутся из хвоста; нет хвоста (старая запись) — заводские */
  for(int t=0;t<ST_TRK0;t++)if(!(o=unpack_trk(o,e,t)))return -1;
  if(!(o=unpack_patch(o,e,W.p,0)))return -1;
@@ -212,7 +215,8 @@ static int unpack_rec(const uint8_t *o,const uint8_t *e){worm_aut_gen++;   /* н
  if(o<e){unsigned m2=*o++;                                    /* хвост дорожек 5-6 */
   for(int t=ST_TRK0;t<NTRK;t++)if(m2&(1u<<(t-ST_TRK0))){if(!(o=unpack_trk(o,e,t)))return -1;}}
  if(o+3<=e&&o[0]==BPM_TAG){int b=o[1]|(o[2]<<8);if(b>=400&&b<=3000)W.bpm=(float)b/10.f;o+=3;}   /* темп паттерна */
- worm_lm_own=0;if(o<e&&o[0]==0xB9&&worm_lm_store_unpack(o,(int)(e-o)))worm_lm_own=1;   /* свой набор макросов LIVE */
+ worm_lm_own=0;if(o<e&&o[0]==0xB9&&worm_lm_store_unpack(o,(int)(e-o))){worm_lm_own=1;o+=19;}   /* свой набор макросов LIVE (хвост LM ровно 19 байт) */
+ if(o+1+NTRK<=e&&o[0]==0xBAu){for(int t=0;t<NTRK;t++)W.tr[t].lnk=o[1+t]&0x0Fu;}   /* FLT LINK: байт линков на трек */
  return 0;}
 /* «новый пустой паттерн» = заводское состояние: секвенции и automation чистые, звук каждой дорожки (OSC/AMP/FLT/ADSR/LFO/SEND/TRANSIENT),
  * режимы секвенсора, mute, глобальные FX/мастер, ARP и MIDI-дорожки — по умолчанию. От предыдущего паттерна не остаётся ничего (BPM — общий проектный). */

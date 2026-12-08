@@ -39,6 +39,18 @@ int main(void)
     CK(mod_assigned(P_XFB), "FX assigned from another track");
     CK(!mod_assigned(P_XFL), "FX FILT unassigned");
     CK(worm_fx_mod(P_XFB) == 0.f, "fx mod zero before any voice (no crash)");
+    /* LINK: двойной клик ENV — экран объединений; K1-K4 — прямые тумблеры; одиночный ENV — выход назад */
+    worm_ui_init(); worm_select_track(0); W.tr[0].lnk = 0; U.scr = S_NOTE;
+    worm_ui_now = 1000; worm_ui_button(4, 1); worm_ui_button(4, 0);
+    CK(U.scr == S_ENV, "single ENV -> ENV screen");
+    worm_ui_now += 150; worm_ui_button(4, 1); worm_ui_button(4, 0);
+    CK(U.scr == S_LNK, "double ENV -> LINK screen");
+    worm_ui_enc(2, 1);
+    CK(W.tr[0].lnk & LNK_AMPENV, "K1 toggles AMP ENV link");
+    worm_ui_enc(5, -1);
+    CK(W.tr[0].lnk & LNK_ALLENV, "K4 toggles ALL ENV link");
+    worm_ui_now += 1000; worm_ui_button(4, 1); worm_ui_button(4, 0);
+    CK(U.scr == S_ENV, "single ENV exits LINK to ENV");
     printf(ok ? "MODMARK OK\n" : "MODMARK FAIL\n");
     return !ok;
 }
