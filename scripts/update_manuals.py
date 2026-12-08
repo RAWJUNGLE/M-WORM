@@ -90,7 +90,18 @@ RU = {
 """,
     "fx_add159": """<p><b>Delay TIME</b>: значения 0–4 — деления от темпа (1/16…1/2), 5 и выше — свободное время 10 мс–0.5 с. Переключение sync/free — нажатием <kbd>HOME</kbd> на странице DELAY (без скачка времени). Эхо стерео (отскок L→R); <b>Reverb</b> — стерео (8 гребёнок), хвост затухает плавно в ноль.</p>
 """,
-    "env_add1510": """<p><b>LINK-экран:</b> двойной клик <kbd>ENV</kbd> открывает экран объединений — ручки <kbd>K1–K4</kbd> прямо на экране включают/отключают AMP ENV / FLT ENV / FLT / ALL ENV (ведомые параметры при включённом объединении игнорируются). Одиночный клик <kbd>ENV</kbd> возвращает в меню огибающих.</p>
+    "env_add1510": """<h3>Экран объединений LINK</h3>
+<p><b>Вход и выход.</b> Двойной короткий клик <kbd>ENV</kbd> открывает экран <b>ENV LINKS</b> (первый клик приводит в меню огибающих). Выход — одиночный клик <kbd>ENV</kbd> обратно в меню огибающих или любая другая кнопка меню. Долгое удержание <kbd>ENV</kbd> по-прежнему листает страницы OSC1 / OSC2 / FREE: LINK открывается только после двух коротких тапов подряд.</p>
+<p><b>Управление.</b> Каждая ручка <kbd>K1–K4</kbd> — тумблер своего объединения: любое движение энкодера переключает его (направление не важно). Полная белая дуга и подпись <b>ON</b> — объединение включено, пустая серая дуга и <b>OFF</b> — выключено.</p>
+<div class="shots"><figure><img src="IMG" alt="27_LINK_tab1" width="240" height="240"><figcaption>ENV LINKS: K1 AMP ENV и K3 FLT включены, K2 FLT ENV и K4 ALL ENV выключены</figcaption></figure></div>
+<p><b>Что с чем объединяется:</b></p>
+<ul>
+<li><b>K1 · AMP ENV</b> — огибающая усиления OSC2 (<b>E3</b>) едет по ADSR огибающей OSC1 (<b>E0</b>): ATK / DEC / SUS / REL берутся от E0, собственные значения E3 на звук не влияют.</li>
+<li><b>K2 · FLT ENV</b> — огибающая фильтра 2 (<b>E2</b>) едет по ADSR огибающей фильтра 1 (<b>E1</b>).</li>
+<li><b>K3 · FLT</b> — второй фильтр целиком повторяет первый: CUTOFF, RESO, TYPE, D/WET и ENV-глубина берутся от F1; ручки страницы F2 при включённом линке на звук не влияют. Огибающая, качающая F2, при этом остаётся своей (E2), пока не включён K2 или K4.</li>
+<li><b>K4 · ALL ENV</b> — все четыре ADSR (E0–E3) едут по значениям E0. Имеет приоритет над K1/K2: при включённом ALL ENV огибающие фильтров следуют за E0, а не за E1.</li>
+</ul>
+<p><b>Нюансы.</b> Ведомые настройки не удаляются — просто игнорируются, пока линк включён; ведущие (E0, E1, F1) работают как обычно. FREE ENV (E4) линки не затрагивают. Состояние хранится в записи паттерна и переживает SAVE/перезагрузку; в старых банках без линков всё выключено. Экран доступен только на обычных звуковых дорожках: на ударных (FM-DRUM / MD) и MIDI-дорожках кнопка ENV неактивна.</p>
 """,
     "footer": "M-WORM 1.5.10 · 8 декабря 2026 · руководство пользователя",
 }
@@ -160,7 +171,18 @@ EN = {
 """,
     "fx_add159": """<p><b>Delay TIME</b>: values 0–4 are tempo divisions (1/16…1/2), 5 and up is free time 10 ms–0.5 s. Press <kbd>HOME</kbd> on the DELAY page to toggle sync/free (no time jump). The echo bounces L→R in stereo; <b>Reverb</b> is stereo (8 combs) with a smoothly fading tail.</p>
 """,
-    "env_add1510": """<p><b>LINK screen:</b> double-click <kbd>ENV</kbd> opens the links screen — knobs <kbd>K1–K4</kbd> right on it toggle AMP ENV / FLT ENV / FLT / ALL ENV (a linked follower's own settings are ignored while the link is on). A single <kbd>ENV</kbd> press returns to the envelopes menu.</p>
+    "env_add1510": """<h3>The LINK screen</h3>
+<p><b>Entry and exit.</b> Double-click <kbd>ENV</kbd> (two short taps) to open the <b>ENV LINKS</b> screen — the first tap lands you in the envelopes menu. To leave, press <kbd>ENV</kbd> once to return to the envelopes menu, or use any other menu button. Holding <kbd>ENV</kbd> still pages through OSC1 / OSC2 / FREE: LINK opens only after two short taps in a row.</p>
+<p><b>Controls.</b> Each knob <kbd>K1–K4</kbd> toggles its own link: any encoder movement flips it (direction does not matter). A full white arc and <b>ON</b> mean the link is on; an empty grey arc and <b>OFF</b> mean it is off.</p>
+<div class="shots"><figure><img src="IMG" alt="27_LINK_tab1" width="240" height="240"><figcaption>ENV LINKS: K1 AMP ENV and K3 FLT are on, K2 FLT ENV and K4 ALL ENV are off</figcaption></figure></div>
+<p><b>What links to what:</b></p>
+<ul>
+<li><b>K1 · AMP ENV</b> — the OSC2 amplifier envelope (<b>E3</b>) follows the OSC1 envelope (<b>E0</b>): ATK / DEC / SUS / REL come from E0, E3's own values no longer affect the sound.</li>
+<li><b>K2 · FLT ENV</b> — the filter-2 envelope (<b>E2</b>) follows the filter-1 envelope (<b>E1</b>) ADSR.</li>
+<li><b>K3 · FLT</b> — the second filter copies the first as a whole: CUTOFF, RESO, TYPE, D/WET and ENV amount all come from F1, so the F2 page knobs stop affecting the sound while the link is on. The envelope driving F2 stays its own (E2) unless K2 or K4 is on.</li>
+<li><b>K4 · ALL ENV</b> — all four ADSRs (E0–E3) follow E0's values. It takes priority over K1/K2: with ALL ENV on, the filter envelopes follow E0 instead of E1.</li>
+</ul>
+<p><b>Notes.</b> Follower settings are not erased — they are simply ignored while the link is on; the leaders (E0, E1, F1) keep working as usual. FREE ENV (E4) is unaffected. The state lives in the pattern record and survives SAVE/reboot; banks saved before links have them all off. The screen is available on regular audio tracks only: on FM-DRUM / MD and MIDI tracks the ENV button is inactive.</p>
 """,
     "footer": "M-WORM 1.5.10 · 8 December 2026 · user manual",
 }
@@ -277,6 +299,11 @@ def apply(path: Path, text: dict) -> None:
         html = html.replace('<section id="cheat">', text["new_section"] + '<section id="cheat">', 1)
     if 'id="ui"' not in html:
         html = html.replace('<section id="cheat">', text["ui_section"] + '<section id="cheat">', 1)
+
+    # 1.5.10 LINK: replace the short paragraph (already published) with the full subsection + screenshot.
+    if 'data-added="link-screen"' in html and '27_LINK_tab1' not in html:
+        blk = text["env_add1510"].replace("<p>", '<p data-added="link-screen">', 1)
+        html = re.sub(r'<p data-added="link-screen">.*?</p>', lambda _m: blk, html, count=1, flags=re.S)
 
     # Per-section 1.5 additions.
     for sid, key, marker in ADDITIONS:
