@@ -63,6 +63,8 @@ int main(void)
     sc(S_FLT, 0); shot("28_LANG_FLT_tab1");
     sc(S_SET, 8); shot("28_LANG_GLO_tab9");
     sc(S_NOTE, 0); shot("28_LANG_NOTE_tab1");
+    sc(S_ALG, 0); shot("28_LANG_ALG_tab1");
+    W.tr[1].len = 12; sc(S_GRIDSZ, 0); shot("28_LANG_GRIDSZ_tab1"); W.tr[1].len = 16;
     worm_lang_ru = 0;
     for (int l = 0; l < NLFO; l++) { char nm[32]; U.lfo = l; W.p[P_L0D + l * 9 + 3] = l; W.p[P_L0D + l * 9 + 1] = 20 + l * 12; W.p[P_L0D + l * 9 + 2] = 30 + l * 15; sc(S_LFO, l); sprintf(nm, "04_LFO_tab%d", l + 1); shot(nm); }
     U.lfo = 0;

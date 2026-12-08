@@ -92,10 +92,19 @@ static void line(int x0,int y0,int x1,int y1,int dot){int dx=abs(x1-x0),dy=-abs(
 enum{FT11,FT11B,FT12B,FT14B,FT20B,FT36B,FT44B};
 static const wfont_t *const WFS[7]={&WF11,&WF11B,&WF12B,&WF14B,&WF20B,&WF36B,&WF44B};
 #include "worm_lang.h"
-static const char *lang_tr(const char *s){ /* RU: словарь по целой строке (LANG_EN отсортирован, бинарный поиск); промах -> строка как есть */
+static const char *lang_tr(const char *s){ /* RU: точное совпадение словаря, иначе целые слова-токены в составных строках; промах -> как есть */
  int lo=0,hi=LANG_N-1;
  while(lo<=hi){int m=(lo+hi)>>1,c=strcmp(s,LANG_EN[m]);if(!c)return LANG_RU[m];if(c<0)hi=m-1;else lo=m+1;}
- return s;}
+ static char buf[96];int o=0,ch=0;
+ for(int i=0;s[i]&&o<94;){
+  int hit=-1;
+  if(i==0||!((s[i-1]>='A'&&s[i-1]<='Z')||(s[i-1]>='a'&&s[i-1]<='z')||(unsigned char)s[i-1]>=128))
+   for(int t=0;t<TOK_N;t++){int tl=(int)strlen(TOK_EN[t]),eq=1;for(int k=0;k<tl;k++)if(s[i+k]!=TOK_EN[t][k]){eq=0;break;}if(eq){unsigned char a=(unsigned char)s[i+tl];if(!a||!((a>='A'&&a<='Z')||(a>='a'&&a<='z')||a>=128)){hit=t;break;}}}
+  if(hit>=0){const char *r=TOK_RU[hit];int rl=(int)strlen(r);for(int k=0;k<rl&&o<95;k++)buf[o++]=r[k];i+=(int)strlen(TOK_EN[hit]);ch=1;}
+  else buf[o++]=s[i++];
+ }
+ buf[o]=0;
+ return ch?buf:s;}
 #define GG 7   /* «серый» примеров (110/255) */
 static void bpx(int x,int y,int a,int lvl){if(a<=0||(unsigned)x>=LCD_W||(unsigned)y>=LCD_H)return;if(a>15)a=15;uint8_t *p=&F[y*LCD_W+x];int v=*p;*p=(uint8_t)(v+((lvl-v)*a+(lvl>v?7:-7))/15);}   /* смешивание к цвету lvl с покрытием a */
 static int fw(const char *s,int f){return (int)strlen(s)*WFS[f]->adv;}

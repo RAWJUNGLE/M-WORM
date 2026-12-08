@@ -28,7 +28,7 @@ TR = {
     "FLT1": "ФИЛЬТР 1", "FLT2": "ФИЛЬТР 2", "FLT1 ENV": "ФИЛЬТР 1 ОГИБ", "FLT2 ENV": "ФИЛЬТР 2 ОГИБ",
     "AMP SEND": "ПОСЫЛЫ", "TRANSIENT": "ТРАНЗИЕНТ", "ENV LINKS": "СВЯЗИ ОГИБ",
     "NOTE ON": "НОТА ВКЛ", "SEQ": "СЕКВ", "SEQ: BACK": "СЕКВ: НАЗАД",
-    "ENV4 DEST": "ЦЕЛЬ ОГИБ4", "FM-DRUM": "FM-БАРАБ", "MD DRUM": "MD БАРАБ", "MD DRUMS": "MD БАРАБ",
+    "ENV4 DEST": "ЦЕЛЬ ОГИБ4", "FM-DRUM": "ФМ - УДАРНЫЕ", "MD DRUM": "МД - УДАРНЫЕ", "MD DRUMS": "МД - УДАРНЫЕ",
     "FM ALGO": "FM АЛГО", "FM HARM": "FM ГАРМ", "FM OFFS": "FM СДВГ", "FM ENV A": "FM ОГИБ A",
     "FM ENV B": "FM ОГИБ B", "FM TRG A": "FM ТРИГ A", "FM TRG B": "FM ТРИГ B",
     # --- param names (worm.h) ---
@@ -106,7 +106,7 @@ TR = {
     "WHITE KEY = TRACK": "БЕЛАЯ КЛАВИША = ДОРОЖКА", "XRUN": "СБОИ",
     "(SELECT KNOB)": "(КРУТИЛКА SELECT)", "+ USB AUDIO": "+ USB АУДИО",
     "AUDIO": "АУДИО", "AUDIO + MIDI": "АУДИО + MIDI", "AUDIO + USB MIDI": "АУДИО + USB MIDI",
-    "USB AUDIO: ONE MODE": "USB AUDIO: ОДИН РЕЖИМ", "AT A TIME": "ЗА РАЗ",
+    "USB AUDIO: ONE MODE": "USB АУДИО: ОДИН РЕЖИМ", "AT A TIME": "ЗА РАЗ",
     # --- value lists (worm_params.c) ---
     "CHR": "ХРОМ", "MAJ": "МАЖ", "MIN": "МИН", "DOR": "ДОР", "PHR": "ФРИГ", "LYD": "ЛИД",
     "PEN": "ПЕНТ", "OCT": "ОКТ", "5TH": "КВИНТ", "1BAR": "1 ТАКТ",
@@ -156,6 +156,22 @@ TR = {
     "BANKS": "БАНКИ", "RELEASE TO FLASH": "ОТПУСТИ ДЛЯ ПРОШИВКИ", "UPDATE MODE": "ОБНОВЛЕНИЕ",
     "UPDATE MODE (HOME+SAVE)": "ОБНОВЛЕНИЕ (HOME+SAVE)", "USB DISK": "USB ДИСК", "USB READY": "USB ГОТОВ",
     "ARP NOTES ALSO GO TO": "АРПЕДЖИО ТАКЖЕ ИДЁТ В", "THE MIDI TRACK (CHAN)": "MIDI-ДОРОЖКУ (CHAN)",
+    # --- round 2 (user corrections + algo/engine names) ---
+    "VA": "ВА", "FM": "ФМ", "WT": "ТВ", "FD": "ФМД", "MD": "МД",
+    "VIRTUAL ANALOG": "ВИРТУАЛЬНЫЙ АНАЛОГ", "WAVETABLE": "ТАБЛИЧНО ВОЛНОВОЙ",
+    "FX": "ЭФФ", "LFO": "ЛФО", "CH": "КН", "GRID": "ДЛИНА",
+    "MASTER   24BIT 48K": "МАСТЕР   24BIT 48K",
+    "TRK 1-3  16BIT 44K": "ТРК 1-3  16BIT 44K",
+    "TRK 4-6  16BIT 44K": "ТРК 4-6  16BIT 44K",
+    "FX       16BIT 44K": "ЭФФ      16BIT 44K",
+    "USB AUDIO": "USB АУДИО",
+}
+
+# Whole-word tokens replaced inside composite (sprintf) strings when no exact match.
+TOKENS = {
+    "PATTERN": "ПАТТЕРН", "MASTER": "МАСТЕР", "AUDIO": "АУДИО", "BANK": "БАНК",
+    "TRK": "ТРК", "CHAN": "КАНАЛ", "LFO": "ЛФО", "DEST": "ЦЕЛЬ", "GRID": "ДЛИНА",
+    "FX": "ЭФФ", "CH": "КН", "VA": "ВА", "FM": "ФМ", "WT": "ТВ", "FD": "ФМД", "MD": "МД",
 }
 
 def cyr_code(ch):
@@ -198,6 +214,16 @@ def main():
         out.append(c_string(TR[k]) + ",")
     out.append("};")
     out.append("#define LANG_N %d" % len(keys))
+    toks = sorted(TOKENS, key=lambda t: (-len(t), t))
+    out.append("static const char *const TOK_EN[]={")
+    for t in toks:
+        out.append('"%s",' % t.replace("\\", "\\\\").replace('"', '\\"'))
+    out.append("};")
+    out.append("static const char *const TOK_RU[]={")
+    for t in toks:
+        out.append(c_string(TOKENS[t]) + ",")
+    out.append("};")
+    out.append("#define TOK_N %d" % len(toks))
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "worm_lang.h")
     open(path, "w").write("\n".join(out) + "\n")
     print(f"worm_lang.h: {len(keys)} entries")

@@ -24,6 +24,13 @@ int main(void)
     CK(!strcmp(lang_tr("CUTOFF"), "\x8e\x92\x91\x85\x97"), "RU: CUTOFF -> ОТСЕЧ");
     CK(!strcmp(lang_tr("ON"), "\x82\x8a\x8b"), "RU: ON -> ВКЛ");
     CK(!strcmp(lang_tr("ZZZZ"), "ZZZZ"), "RU: miss -> unchanged");
+    CK(!strcmp(lang_tr("VA"), "\x82\x80"), "RU: VA -> ВА");
+    CK(!strcmp(lang_tr("FM"), "\x94\x8c"), "RU: FM -> ФМ");
+    CK(!strcmp(lang_tr("LFO"), "\x8b\x94\x8e"), "RU: LFO -> ЛФО");
+    CK(!strcmp(lang_tr("GRID"), "\x84\x8b\x88\x8d\x80"), "RU: GRID (grid size) -> ДЛИНА");
+    CK(!strcmp(lang_tr("PATTERN A01"), "\x8f\x80\x92\x92\x85\x90\x8d A01"), "RU token: PATTERN in composite");
+    CK(!strcmp(lang_tr("LFO1 DEST"), "\x8b\x94\x8e" "1 " "\x96\x85\x8b\x9c"), "RU tokens: LFO1 DEST");
+    CK(!strcmp(lang_tr("CH 3"), "\x8a\x8d 3"), "RU token: CH 3 -> КН 3");
     /* render: RU frame differs from EN and is not blank */
     worm_select_track(0);
     worm_lang_ru = 0; U.scr = S_ENV; U.env = 0; worm_ui_render(fb1);
