@@ -732,9 +732,9 @@ static void chrome_foot(void){char b[24];grect(0,224,240,16,15);
  if(foot_l){ft(6,236,foot_l,FT11,0,0);if(foot_r)ft(234,236,foot_r,FT11,2,0);return;}
  {int bb=(int)(W.bpm*10.f+.5f);sprintf(b,"%c%02d  %d.%d BPM",'A'+W.bank,W.slot+1,bb/10,bb%10);ft(6,236,b,FT11,0,0);}
  /* страницы секвенсора дорожки: заливка — есть данные, бегунок мигает, черта — редактируемая */
- {const pattern_t *pt=PT();int len=W.p[P_GLN],np=W.p[P_GPG];if(len<1)len=1;if(len>NSTEP)len=NSTEP;if(np<1)np=1;if(np>8)np=8;int cur=(W.run&&W.cur>=0)?W.cur/16:-1,blink=(int)((worm_ui_now/250u)&1u),edit=vp();
+ {const pattern_t *pt=PT();int len=W.p[P_GLN],np=W.p[P_GPG];if(len<1)len=1;if(len>NSTEP)len=NSTEP;if(np<1)np=1;if(np>8)np=8;int cur=(W.run&&W.cur>=0)?W.cur/16:-1,edit=vp();   /* текущая страница — полная статичная заливка; мигающий бегунок убран везде (вводил в заблуждение) */
   for(int p=0;p<np;p++){int x=PSX+p*6,used=0;for(int j=0;j<16&&p*16+j<len;j++){const step_t*s=&pt->s[p*16+j];if(s->on||s->nl||s->mt){used=1;break;}}
-   gbox(x,PSY,5,5,0);if(p==cur?blink:used)grect(x+1,PSY+1,3,3,0);if(p==edit)grect(x,PSY+7,5,1,0);}}
+   gbox(x,PSY,5,5,0);if(p==cur)grect(x,PSY,5,5,0);else if(used)grect(x+1,PSY+1,3,3,0);if(p==edit)grect(x,PSY+7,5,1,0);}}
  {const int n=W.mid?NMTRK:NTRK,sel_=W.mid?W.mpat:U.chan;float x=234.f-3.f-(n-1)*7.f;sprintf(b,"%c%d",W.mid?'M':'T',sel_+1);ft((int)x-6,236,b,FT11,2,0);
   for(int i=0;i<n;i++,x+=7.f){if(i==sel_)gdisc(x,231.5f,2.8f,0);else gring(x,231.5f,2.4f,1.f,0);}}}
 static void screen(void){char b[64];
@@ -1026,7 +1026,11 @@ static void knob(int j,int d){int w[4];widgets(w);int id=w[j];if(id<0)return;con
  setv(id,val(id)+d*st);}
 void worm_ui_enc(int id,int d){if(U.tc)U.tc_t0=worm_ui_now;   /* кручение ручек тоже продлевает окно TRIG (раньше гасло через 10 с посреди настройки) */
  if(lm_on&&lm_enc(id,d))return;
- if(U.scr==S_LNK&&!W.mid){if(id>=2&&id<=5)W.tr[W.pat].lnk^=(uint8_t)(1<<(id-2));else return;worm_full_redraw=1;return;}   /* LINK: каждая ручка K1-K4 — тумблер своего объединения */
+ if(U.scr==S_LNK&&!W.mid){   /* LINK: ручка как обычная — по часовой ON до упора, против OFF до упора (на упоре крутится вхолостую, без дёрганий) */
+  if(id>=2&&id<=5){const uint8_t bit=(uint8_t)(1u<<(id-2)),old=W.tr[W.pat].lnk;
+   if(d>0)W.tr[W.pat].lnk|=bit;else if(d<0)W.tr[W.pat].lnk&=(uint8_t)~bit;
+   if(W.tr[W.pat].lnk!=old)worm_full_redraw=1;}
+  return;}
  if(id>=2&&id<=5){knob(id-2,d);return;}
  if(id==0&&U.map){ /* SELECT в режиме LFO MAP: выбрать LFO (1..NLFO) */
   U.map_lfo+=d;if(U.map_lfo<0)U.map_lfo=0;if(U.map_lfo>NLFO-1)U.map_lfo=NLFO-1;U.lfo=U.map_lfo;return;}

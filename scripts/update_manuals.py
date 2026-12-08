@@ -61,7 +61,7 @@ RU = {
 <tr><td><b>Графика</b></td><td>Рамка под шапкой: форма волны, АЧХ фильтра, огибающая, кривая удара, VU и т.п.</td></tr>
 <tr><td><b>Ручки K1–K4</b></td><td>Серая дуга — диапазон, белая толстая — текущее значение. Под ручкой подпись и значение. Списки (WAVE, TYPE, DEST) рисуются рамкой.</td></tr>
 <tr><td><b>Кольцо модуляции</b></td><td>Внешнее кольцо вокруг ручки: белый участок — от базы до текущего значения, точка — где параметр сейчас. Сплошная точка — LFO, полая — FREE ENV.</td></tr>
-<tr><td><b>Подвал</b></td><td>Банк и паттерн, BPM, страницы секвенсора (заливка — есть данные, бегунок мигает, черта — редактируемая) и карта дорожек.</td></tr></table>
+<tr><td><b>Подвал</b></td><td>Банк и паттерн, BPM, страницы секвенсора (центр залит — есть данные, весь квадрат залит — текущая страница, черта — редактируемая) и карта дорожек.</td></tr></table>
 <ul><li><b>Карта дорожек</b> в правом нижнем углу: <code>T1…T6</code> или <code>M1…M4</code>; выбранная дорожка залита, остальные — кольца.</li>
 <li><b>P-lock:</b> белый квадратик слева над ручкой означает, что на зажатом шаге записан лок этого параметра.</li>
 <li>Подтверждение — <kbd>OCT +</kbd>, отмена — <kbd>OCT −</kbd>. Ручки <b>SELECT / ALGO / PRESET</b> работают как раньше.</li></ul>
@@ -92,7 +92,7 @@ RU = {
 """,
     "env_add1510": """<h3>Экран объединений LINK</h3>
 <p><b>Вход и выход.</b> Двойной короткий клик <kbd>ENV</kbd> открывает экран <b>ENV LINKS</b> (первый клик приводит в меню огибающих). Выход — одиночный клик <kbd>ENV</kbd> обратно в меню огибающих или любая другая кнопка меню. Долгое удержание <kbd>ENV</kbd> по-прежнему листает страницы OSC1 / OSC2 / FREE: LINK открывается только после двух коротких тапов подряд.</p>
-<p><b>Управление.</b> Каждая ручка <kbd>K1–K4</kbd> — тумблер своего объединения: любое движение энкодера переключает его (направление не важно). Полная белая дуга и подпись <b>ON</b> — объединение включено, пустая серая дуга и <b>OFF</b> — выключено.</p>
+<p><b>Управление.</b> Каждая ручка <kbd>K1–K4</kbd> ведёт себя как обычная ручка с упорами: по часовой стрелке — <b>ON</b> до конца, против — <b>OFF</b> до конца; на упоре энкодер крутится вхолостую, состояние не меняется. Полная белая дуга — объединение включено, пустая серая — выключено.</p>
 <div class="shots"><figure><img src="IMG" alt="27_LINK_tab1" width="240" height="240"><figcaption>ENV LINKS: K1 AMP ENV и K3 FLT включены, K2 FLT ENV и K4 ALL ENV выключены</figcaption></figure></div>
 <p><b>Что с чем объединяется:</b></p>
 <ul>
@@ -142,7 +142,7 @@ EN = {
 <tr><td><b>Graphic</b></td><td>The framed area below the header: waveform, filter response, envelope, drum decay curve, VU, etc.</td></tr>
 <tr><td><b>Knobs K1–K4</b></td><td>Grey arc — range, thick white arc — current value. Label and value below. List parameters (WAVE, TYPE, DEST) are drawn as a box.</td></tr>
 <tr><td><b>Modulation ring</b></td><td>Outer ring around a knob: the white part runs from the base to the current value, the dot marks where the parameter is now. Solid dot — LFO, hollow dot — FREE ENV.</td></tr>
-<tr><td><b>Footer</b></td><td>Bank and pattern, BPM, sequencer pages (filled — has data, blinking playhead, underline — edited page) and the track map.</td></tr></table>
+<tr><td><b>Footer</b></td><td>Bank and pattern, BPM, sequencer pages (filled centre — has data, solid fill — current page, underline — edited page) and the track map.</td></tr></table>
 <ul><li><b>Track map</b> in the bottom-right corner: <code>T1…T6</code> or <code>M1…M4</code>; the selected track is filled, the others are rings.</li>
 <li><b>P-lock:</b> a small white square above a knob means that parameter is locked on the held step.</li>
 <li>Confirm with <kbd>OCT +</kbd>, cancel with <kbd>OCT −</kbd>. <b>SELECT / ALGO / PRESET</b> work as before.</li></ul>
@@ -173,7 +173,7 @@ EN = {
 """,
     "env_add1510": """<h3>The LINK screen</h3>
 <p><b>Entry and exit.</b> Double-click <kbd>ENV</kbd> (two short taps) to open the <b>ENV LINKS</b> screen — the first tap lands you in the envelopes menu. To leave, press <kbd>ENV</kbd> once to return to the envelopes menu, or use any other menu button. Holding <kbd>ENV</kbd> still pages through OSC1 / OSC2 / FREE: LINK opens only after two short taps in a row.</p>
-<p><b>Controls.</b> Each knob <kbd>K1–K4</kbd> toggles its own link: any encoder movement flips it (direction does not matter). A full white arc and <b>ON</b> mean the link is on; an empty grey arc and <b>OFF</b> mean it is off.</p>
+<p><b>Controls.</b> Each knob <kbd>K1–K4</kbd> behaves like a regular knob with endstops: clockwise drives it to <b>ON</b>, counterclockwise to <b>OFF</b>; at the endstop the encoder turns freely without changing anything. A full white arc means the link is on, an empty grey arc means off.</p>
 <div class="shots"><figure><img src="IMG" alt="27_LINK_tab1" width="240" height="240"><figcaption>ENV LINKS: K1 AMP ENV and K3 FLT are on, K2 FLT ENV and K4 ALL ENV are off</figcaption></figure></div>
 <p><b>What links to what:</b></p>
 <ul>
@@ -305,9 +305,22 @@ def apply(path: Path, text: dict) -> None:
         blk = text["env_add1510"].replace("<p>", '<p data-added="link-screen">', 1)
         html = re.sub(r'<p data-added="link-screen">.*?</p>', lambda _m: blk, html, count=1, flags=re.S)
 
+    if 'data-added="link-screen"' in html and ('направление не важно' in html or 'direction does not matter' in html):
+        m = re.search(r'data-added="link-screen"', html)
+        sec = html.rfind('<section', 0, m.start())
+        h3 = html.find('<h3>', sec, m.start())
+        start = h3 if h3 >= 0 else html.rfind('<p ', 0, m.start())
+        end = html.find('</section>', m.start())
+        blk = text["env_add1510"].replace("<p>", '<p data-added="link-screen">', 1)
+        html = html[:start] + blk + html[end:]
+
     # Per-section 1.5 additions.
     for sid, key, marker in ADDITIONS:
         html = insert_in_section(html, sid, text[key], marker)
+
+    # Footer page strip is steady now (no blinking playhead): fix the already-published wording.
+    html = html.replace("бегунок мигает, черта — редактируемая", "весь квадрат залит — текущая страница, черта — редактируемая")
+    html = html.replace("blinking playhead, underline — edited page", "solid fill — current page, underline — edited page")
 
     # Footer.
     html = re.sub(r"<footer>.*?</footer>", f"<footer>{text['footer']}</footer>", html, count=1)

@@ -26,16 +26,16 @@ static void page_tests(void)
     W.pats[0].s[2*16+4].nl=1;                             /* стр.3: p-lock */
     W.pats[0].s[7*16+1].mt=1;                             /* стр.8: микротайминг */
     W.run=1;W.cur=2*16+5;                                 /* бегунок на стр.3 */
-    worm_ui_now=0;worm_ui_render(fb);                     /* фаза мигания 0 */
+    worm_ui_now=0;worm_ui_render(fb);                     /* фаза таймера 0 */
     CK(OUTLINE(1),"page square outline always drawn");
     CK(INNER(0),"used page filled (trigger)");
     CK(!INNER(1),"empty page not filled");
-    CK(!INNER(2),"playhead page blinks: off phase");
+    CK(INNER(2),"playhead page steady filled, no blink");
     CK(!INNER(6),"page 7 unused");
     CK(INNER(7),"used page filled (microtiming)");
     CK(PX(PSX+4*6+2,PSY+7)==0,"edited page underlined");
-    worm_ui_now=250;worm_ui_render(fb);                   /* фаза мигания 1 */
-    CK(INNER(2),"playhead page blinks: on phase");
+    worm_ui_now=250;worm_ui_render(fb);                   /* фаза таймера 1: картинка та же */
+    CK(INNER(2),"playhead page still filled (steady)");
     CK(INNER(0),"other pages keep static fill");
     /* STOP: курсор REC может продолжать бежать, но мигания нет — он не отражает воспроизведение */
     W.run=0;W.cur_run=1;W.cur=2*16+5;worm_ui_now=250;worm_ui_render(fb);
@@ -49,7 +49,7 @@ static void page_tests(void)
     worm_select_mtrack(0);memset(&W.mpats[0],0,sizeof W.mpats[0]);
     W.p[P_GLN]=128;W.p[P_GPG]=8;W.mpats[0].s[2*16+5].on=1;
     W.run=1;W.cur=3*16+2;worm_ui_now=0;worm_ui_render(fb);
-    CK(!INNER(3) && INNER(2),"MIDI track: own page strip");
+    CK(INNER(3) && INNER(2),"MIDI track: own page strip, steady playhead");
     W.run=0;W.cur=-1;W.mid=0;worm_select_track(0);
 }
 

@@ -46,9 +46,13 @@ int main(void)
     worm_ui_now += 150; worm_ui_button(4, 1); worm_ui_button(4, 0);
     CK(U.scr == S_LNK, "double ENV -> LINK screen");
     worm_ui_enc(2, 1);
-    CK(W.tr[0].lnk & LNK_AMPENV, "K1 toggles AMP ENV link");
-    worm_ui_enc(5, -1);
-    CK(W.tr[0].lnk & LNK_ALLENV, "K4 toggles ALL ENV link");
+    CK(W.tr[0].lnk & LNK_AMPENV, "K1 clockwise -> AMP ENV on");
+    worm_ui_enc(2, 1);
+    CK(W.tr[0].lnk & LNK_AMPENV, "K1 at ON endstop stays on");
+    worm_ui_enc(2, -1);
+    CK(!(W.tr[0].lnk & LNK_AMPENV), "K1 counterclockwise -> AMP ENV off");
+    worm_ui_enc(5, 1);
+    CK(W.tr[0].lnk & LNK_ALLENV, "K4 clockwise -> ALL ENV on");
     worm_ui_now += 1000; worm_ui_button(4, 1); worm_ui_button(4, 0);
     CK(U.scr == S_ENV, "single ENV exits LINK to ENV");
     printf(ok ? "MODMARK OK\n" : "MODMARK FAIL\n");
