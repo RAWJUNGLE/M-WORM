@@ -427,7 +427,7 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "009e7c9c6bac0d53e7d694c425f23bc2c04972e176c103c4f265459866aed126":
+    if sha != "05ad21f351d4722775c153400c3cd88a4592ff089937592c73fe399ab3df8696":
         print(f"warning: {pkg_path} sha256 is {sha}, expected the 1.5.1 package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))

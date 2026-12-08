@@ -24,9 +24,9 @@ int main(void)
     /* LED: клавиша ноты 60 (i=7 при oct=0) подсвечена тускло, ноты 61 (i=8) — нет */
     U.scr = S_NOTE; U.rec = 0; U.oct = 0;
     worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
-    CK(DK & (1u << 7), "LED: scale key C dim-lit");
-    CK(!(DK & (1u << 8)), "LED: off-scale key C# dark");
-    CK(DK & (1u << 9), "LED: scale key D dim-lit");
+    CK(K & (1u << 7), "LED: scale key C bright-lit");
+    CK(!(K & (1u << 8)) && !(DK & (1u << 8)), "LED: off-scale key C# dark");
+    CK(K & (1u << 9), "LED: scale key D bright-lit");
     /* клавиатура: внегаммовая нота не играет LV, гаммовая — триггерит */
     worm_ui_key(8, 1);   /* нота 61 */
     CK(U.lv[8] < 0, "off-scale key does not play");

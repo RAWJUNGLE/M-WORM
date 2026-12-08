@@ -926,8 +926,8 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
                 if (vp() < W.p[P_GPG] - 1) k |= 1u << KEY_POLY; else dk |= 1u << KEY_POLY;
             }
         } else {
-            /* synth-режим: клавиши гаммы подсвечены тускло по фактическим позициям нот, вне гаммы — тёмные (и не играют, см. worm_ui_key) */
-            if (W.p[P_GSC] > 0 && !W.mid) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) dk |= 1u << i;
+            /* synth-режим: клавиши гаммы подсвечены ярко по фактическим позициям нот, вне гаммы — тёмные (и не играют, см. worm_ui_key) */
+            if (W.p[P_GSC] > 0 && !W.mid) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) k |= 1u << i;
             /* зажатые клавиши (играющие ноты) — дышат (пульсируют), а не произвольная клавиша от ручки */
             for (int i = 0; i < 27; i++) if (U.lv[i] >= 0) bk |= 1u << i;
         }
