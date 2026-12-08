@@ -13,8 +13,13 @@
  * Расписание — на АБСОЛЮТНОМ времени (mnow — счётчик сэмплов, у события due), как в worm_seq.c: в тихом отрезке ни одного цикла по
  * таблицам нот / отложенных нот / дорожек, а worm_midi_samples говорит секвенсору, через сколько сэмплов ближайшее событие.
  * Платформа принимает сообщения через worm_midi_out (app.c -> plat_midi_send). Всё состояние — в пуле (WORM_POOL). */
+#ifdef PLAT_HOST
 #include <string.h>
 #include <math.h>
+#endif   /* на устройстве — unity (app.c): декларации уже дали платформенные заголовки */
+#ifndef PLAT_HOST   /* unity-TU: <math.h> тулчейна в include-путях нет — прототипы вручную, fabsf — макросом (builtin-символа в линке unity нет) */
+#define fabsf(x) ((x) < 0.f ? -(x) : (x))
+#endif
 #include "worm.h"
 
 /* Заглушка для хост-тестов; в прошивке её заменяет сильное определение из app.c.
@@ -23,9 +28,11 @@
  * Так счётчик цикла worm_midi_stop (r3) уезжал в защитную полосу стека 0x1C74000 и устройство сбрасывалось
  * (CPU exception, vec 1) при звучащих MIDI-нотах и включённом USB-хосте. Косвенный вызов через volatile
  * указатель делает заглушку непрозрачной и в прошивке, и в хостовых тестах. */
+#ifndef MWORM_UNITY   /* в unity-сборке (app.c) настоящий worm_midi_out определён там же — заглушка не нужна и дала бы дубль */
 static void midi_out_noop(int st, int d1, int d2) { (void)st; (void)d1; (void)d2; }
 static void (*volatile midi_out_stub)(int, int, int) = midi_out_noop;
 __attribute__((weak)) void worm_midi_out(int st, int d1, int d2) { midi_out_stub(st, d1, d2); }
+#endif
 
 #define NMON 32            /* одновременно звучащих MIDI-нот (с учётом аккордов и арпеджио) */
 #define NMPD 12            /* отложенные ноты (mTIME) + RETRIG: задержка <= 1 шага, ретриггер гасится новым шагом -> <= 2 на дорожку + запас */
@@ -55,8 +62,8 @@ static volatile uint8_t lq_h, lq_t;
 static uint32_t mnow;                                    /* сэмплы MIDI-движка (растёт в worm_midi_advance); все due — абсолютные */
 #define MLEFT(t) ((int32_t)((t) - mnow))               /* осталось сэмплов (<= 0: срок наступил); устойчиво к переполнению счётчика */
 static uint32_t lane_last; static uint8_t lanes_on;      /* момент последнего пересчёта CC-линий; есть ли хоть одна включённая линия */
-static uint32_t rng = 987654321u;
-static uint32_t mrnd(void) { rng = rng * 1664525u + 1013904223u; return rng >> 8; }
+static uint32_t mw_rng = 987654321u; /* rng занято в unity-платформе */
+static uint32_t mrnd(void) { mw_rng = mw_rng * 1664525u + 1013904223u; return mw_rng >> 8; }
 
 /* ---- рабочая копия <-> хранение (W.p <-> W.mt[k]) ---- */
 static int id_of(int q) { int n = P_AMO - NP; return q < n ? NP + q : q - n < 5 ? P_NR + (q - n) : P_EUH + (q - n - 5); }
@@ -109,9 +116,10 @@ void worm_midi_init(void)
 }
 
 /* ---- вывод ---- */
-static void tx(int st, int d1, int d2) { worm_midi_out(st, d1 & 127, d2 & 127); }
+volatile int worm_tx_dropped;
+static int tx(int st, int d1, int d2) { worm_tx_dropped = 0; worm_midi_out(st, d1 & 127, d2 & 127); return !worm_tx_dropped; }   /* 0 = не влезло в кольцо: состояние не двигаем, повтор на следующем тике */
 static int chan_of(int k) { return (MP(k, P_MCH) - 1) & 15; }
-static void note_off_slot(int i) { tx(0x80 | MON[i].chan, MON[i].note, 0); MON[i].on = 0; }
+static void note_off_slot(int i) { if (tx(0x80 | MON[i].chan, MON[i].note, 0)) MON[i].on = 0; }   /* не ушло — слот остаётся: тик повторит note-off */
 static void mon_on(int trk, int chan, int note, int vel, int gate, int lv)
 {
     int i, fr = -1;
@@ -125,11 +133,11 @@ static void mon_on(int trk, int chan, int note, int vel, int gate, int lv)
     }
     MON[fr].on = 1; MON[fr].chan = (uint8_t)chan; MON[fr].note = (uint8_t)note; MON[fr].trk = (uint8_t)trk; MON[fr].lv = (int16_t)lv;
     MON[fr].hold = gate < 0; MON[fr].due = mnow + (uint32_t)(gate < 1 ? 1 : gate);
-    tx(0x90 | chan, note, vel < 1 ? 1 : vel);
+    tx(0x90 | chan, note, vel < 1 ? 1 : vel > 127 ? 127 : vel);
 }
 static int msnap(int n)   /* квантизация по гамме/транспонирование (общие SCALE/ROOT/TRANSP), как у звуковых дорожек */
 {
-    n += W.p[P_GTR]; int sc = W.p[P_GSC]; if (!sc) return n; int r = W.p[P_GRT];
+    n += W.p[P_GTR]; int sc = W.p[P_GSC]; if (!sc) return n; if (sc < 0) sc = 0; if (sc > 7) sc = 7; int r = W.p[P_GRT];
     for (int o = 0; o < 12; o++) for (int sg = 1; sg >= -1; sg -= 2) {
         int m = (((n + sg * o - r) % 12) + 12) % 12;
         for (int k = 0; k < worm_scale_n[sc]; k++) if (worm_scale_iv[sc][k] == m) return n + sg * o;
@@ -139,6 +147,7 @@ static int msnap(int n)   /* квантизация по гамме/трансп
 /* нота + аккорд (тип CHORD дорожки и ноты аккорда шага) -> MIDI; lv >= 0 — живая нота (держится до отпускания) */
 static void mnote(int trk, int chan, int note, int vel, int gate, int lv, int qz, int chd, const uint8_t *ch4)
 {
+    if (chd < 0) chd = 0; if (chd > 4) chd = 4;   /* CHI[5][2]: индекс из параметра не доверяем */
     int b = qz ? msnap(note) : note;
     mon_on(trk, chan, b, vel, gate, lv);
     for (int c = 0; c < 2; c++) if (CHI[chd][c]) mon_on(trk, chan, b + CHI[chd][c], vel, gate, lv);
@@ -194,7 +203,7 @@ void worm_midi_reload(void) { for (int m = 0; m < NMTRK; m++) if (MS[m].pos >= W
 void worm_midi_reset_track(int m) { if (m >= 0 && m < NMTRK) mreset(m); }
 
 /* ---- шаг ---- */
-static void send_cc(int chan, int cc, int v) { if (cc >= 0 && cc <= 127 && v >= 0) tx(0xB0 | chan, cc, v > 127 ? 127 : v); }
+static int send_cc(int chan, int cc, int v) { return (cc >= 0 && cc <= 127 && v >= 0) ? tx(0xB0 | chan, cc, v > 127 ? 127 : v) : 0; }
 static void mfire_step(int m, const step_t *s)
 {
     const int16_t *p = W.mt[m].p;
@@ -210,21 +219,23 @@ static void mfire_step(int m, const step_t *s)
         int v = s->lk[k].v;
         switch (s->lk[k].id) { case P_MCH: chan = (v - 1) & 15; break; case P_MQZ: qz = v; break; case P_MCD: chd = v < 0 ? 0 : v > 4 ? 4 : v; break; default: break; }
     }
-    for (k = 0; k < s->nl && k < MAXLK; k++) {   /* p-lock'и, шлющие MIDI на этом шаге: банк -> программа -> VOL / PAN / CC-линии */
+    {int plp = 0;   /* p-lock'и шлют MIDI только на этом шаге; кэш params_tick после них инвалидируем, иначе внешнее устройство останется на заплоченном значении */
+    for (k = 0; k < s->nl && k < MAXLK; k++) {   /* банк -> программа -> VOL / PAN / CC-линии */
         int id = s->lk[k].id, v = s->lk[k].v;
-        if (id == P_MBM && v >= 0) send_cc(chan, 0, v); else if (id == P_MBL && v >= 0) send_cc(chan, 32, v);
+        if (id == P_MBM && v >= 0) { send_cc(chan, 0, v); plp = 1; } else if (id == P_MBL && v >= 0) { send_cc(chan, 32, v); plp = 1; }
     }
     for (k = 0; k < s->nl && k < MAXLK; k++) {
         int id = s->lk[k].id, v = s->lk[k].v;
-        if (id == P_MPG && v >= 0) tx(0xC0 | chan, v, 0);
-        else if (id == P_MVL) send_cc(chan, 7, v);
-        else if (id == P_MPN) send_cc(chan, 10, v);
+        if (id == P_MPG && v >= 0) { tx(0xC0 | chan, v, 0); plp = 1; }
+        else if (id == P_MVL) { send_cc(chan, 7, v); plp = 1; }
+        else if (id == P_MPN) { send_cc(chan, 10, v); plp = 1; }
         else if (id >= P_M0C && id < P_M0C + NMLANE * 7 && (id - P_M0C) % 7 == 1) {   /* BASE линии: CC этой линии = значение на шаге */
             int l = (id - P_M0C) / 7, cc = p[worm_mpos(P_MLANE(l, 0))], q;
             for (q = 0; q < s->nl && q < MAXLK; q++) if (s->lk[q].id == P_MLANE(l, 0)) cc = s->lk[q].v;   /* CC-номер линии тоже можно залочить */
-            send_cc(chan, cc, v);
+            if (send_cc(chan, cc, v)) LN[m][l].last = -1;   /* lanes_tick со следующим тиком вернёт трековое значение */
         }
     }
+    if (plp) MC[m].bm = MC[m].bl = MC[m].prog = MC[m].vol = MC[m].pan = -2;   /* params_tick перешлёт значения дорожки */}
     int32_t ss = mstep_samples(m);
     int d = (s->mt + MT_MAX) * (int)worm_step_len() / MT_MAX;
     int len = s->len > NLEN - 1 ? NLEN - 1 : s->len;
@@ -307,7 +318,7 @@ static void live_apply(const mlq_t *q)
         }
         mnote(m, chan_of(m), note, q->vel, -1, note, qz, chd, 0);
     } else {
-        if (arp_on(m)) arp_drop(m, note);
+        arp_drop(m, note);   /* всегда: ARPMOD могли выключить, пока нота держалась — иначе она останется в списке и заиграет сама */
         release_lv(m, note);
     }
 }
@@ -319,16 +330,18 @@ void worm_midi_arp_note(int trk, int note, int vel, int gate)
 }
 
 /* ---- CC-линии (LFO) ---- */
+static inline float mw_exp(float x) { const float t = x * (1.f / 32.f); float y = 1.f + t + t * t * .5f + t * t * t * (1.f / 6.f); y *= y; y *= y; y *= y; y *= y; y *= y; return y; }   /* exp(x) для |x|<=6: ряд на x/32 + 5 возведений в квадрат (expf в unity-линке нет) */
+static inline float lane_sin(float p) { float x = p * 2.f - 1.f; float y = 4.f * (x - x * fabsf(x)); return -(y * (.775f + .225f * fabsf(y))); }   /* sin(2*pi*p) параболой (как psin синта): sinf в unity-линке нет */
 static float lane_wave(int w, float p)   /* биполярный -1..1, как LFO синтеза (без TDS) */
 {
-    p -= floorf(p);
+    p -= (float)(int32_t)p; if (p < 0.f) p += 1.f;   /* floorf в unity-линковке нет: trunc + коррекция знака */
     switch (w) {
     case 0: return 1.f - 4.f * fabsf(p - .5f);
-    case 1: return sinf(PI2 * p);
+    case 1: return lane_sin(p);
     case 2: return p < .5f ? 1.f : -1.f;
     case 3: return 2.f * p - 1.f;
-    case 4: { int k = (int)(p * 8.f); float h = sinf(k * 12.9898f * PI2) * 43758.5453f; h -= floorf(h); return h * 2.f - 1.f; }
-    case 5: return expf(-p * 6.f) * 2.f - 1.f;
+    case 4: { uint32_t h = (uint32_t)(int)(p * 8.f) * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (float)(int32_t)h * (1.f / 2147483648.f); }
+    case 5: return mw_exp(-p * 6.f) * 2.f - 1.f;
     default: return p * 2.f - 1.f;
     }
 }
@@ -344,14 +357,14 @@ static void lanes_tick(int dt)
             int base = MP(m, P_MLANE(l, 1)), depth = MP(m, P_MLANE(l, 2)), spd = MP(m, P_MLANE(l, 3));
             int wave = MP(m, P_MLANE(l, 4)), sy = MP(m, P_MLANE(l, 5)), phs = MP(m, P_MLANE(l, 6));
             float rate;
-            if (sy) { int di = (spd + 9) / 19; if (di > 6) di = 6; rate = (W.bpm / 60.f) / bt[di]; }
-            else rate = .1f + spd * (1.f / 127.f) * 19.9f;
-            ln->ph += dt * rate * (1.f / (float)WORM_FS); ln->ph -= floorf(ln->ph);
+            if (sy) { int di = (spd + 9) / 19; if (di < 0) di = 0; if (di > 6) di = 6; rate = (W.bpm / 60.f) / bt[di]; }
+            else rate = worm_lfo_rate_free(spd);
+            ln->ph += dt * rate * (1.f / (float)WORM_FS); ln->ph -= (float)(int32_t)ln->ph;
             float x = (float)base;
             if (depth) x += lane_wave(wave, ln->ph + phs * (1.f / 127.f)) * (float)depth;
             int v = (int)(x + .5f); if (v < 0) v = 0; if (v > 127) v = 127;
             ln->val = v;
-            if (v != ln->last && !MP(m, P_MMT)) { tx(0xB0 | chan, cc, v); ln->last = v; }
+            if (v != ln->last && !MP(m, P_MMT) && tx(0xB0 | chan, cc, v)) ln->last = v;
         }
     }
 }
@@ -363,11 +376,11 @@ static void params_tick(void)
         mcache_t *c = &MC[m]; int ch = chan_of(m);
         int pg = MP(m, P_MPG), bm = MP(m, P_MBM), bl = MP(m, P_MBL), vo = MP(m, P_MVL), pn = MP(m, P_MPN);
         if (c->chan != ch) { if (c->chan != -2) { c->prog = c->bm = c->bl = c->vol = c->pan = -2; for (int l = 0; l < NMLANE; l++) LN[m][l].last = -1; } c->chan = (int16_t)ch; }
-        if (bm < 0) c->bm = -2; else if (c->bm != bm) { send_cc(ch, 0, bm); c->bm = (int16_t)bm; c->prog = -2; }          /* новый банк вступает со следующим PROG */
-        if (bl < 0) c->bl = -2; else if (c->bl != bl) { send_cc(ch, 32, bl); c->bl = (int16_t)bl; c->prog = -2; }
-        if (pg < 0) c->prog = -2; else if (c->prog != pg) { tx(0xC0 | ch, pg, 0); c->prog = (int16_t)pg; }
-        if (vo < 0) c->vol = -2; else if (c->vol != vo) { send_cc(ch, 7, vo); c->vol = (int16_t)vo; }
-        if (pn < 0) c->pan = -2; else if (c->pan != pn) { send_cc(ch, 10, pn); c->pan = (int16_t)pn; }
+        if (bm < 0) c->bm = -2; else if (c->bm != bm && send_cc(ch, 0, bm)) { c->bm = (int16_t)bm; c->prog = -2; }          /* новый банк вступает со следующим PROG; не ушло — кэш не двигаем, повторим */
+        if (bl < 0) c->bl = -2; else if (c->bl != bl && send_cc(ch, 32, bl)) { c->bl = (int16_t)bl; c->prog = -2; }
+        if (pg < 0) c->prog = -2; else if (c->prog != pg && tx(0xC0 | ch, pg, 0)) c->prog = (int16_t)pg;
+        if (vo < 0) c->vol = -2; else if (c->vol != vo && send_cc(ch, 7, vo)) c->vol = (int16_t)vo;
+        if (pn < 0) c->pan = -2; else if (c->pan != pn && send_cc(ch, 10, pn)) c->pan = (int16_t)pn;
     }
 }
 void worm_midi_resend(void)
@@ -452,6 +465,7 @@ void worm_midi_stop(void)
 }
 void worm_midi_panic(void)
 {
+    worm_synth_release_live_all();   /* и зажатые живые голоса синта: USB пропал — note-off уже не придёт, иначе гудение до STOP */
     worm_midi_stop();
     for (int m = 0; m < NMTRK; m++) { int ch = chan_of(m); tx(0xB0 | ch, 123, 0); tx(0xB0 | ch, 120, 0); }
 }

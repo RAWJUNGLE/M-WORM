@@ -16,6 +16,7 @@ for f in tests/core/*.c; do
   srcs="$SRC worm/worm_ui.c"
   grep -q '#include "worm_ui.c"' "$f" && srcs=$(echo "$srcs" | sed 's| worm/worm_ui.c||')
   grep -q '#include "worm_store.c"' "$f" && srcs=$(echo "$srcs" | sed 's| worm/worm_store.c||')
+  grep -q '#include "worm_seq.c"' "$f" && srcs=$(echo "$srcs" | sed -e 's| worm/worm_seq.c||' -e 's| worm/worm_synth.c||' -e 's| worm/worm_ui.c||')
   case "$n" in
     t_pattern_pick|t_store_tail)
       echo "SKIP $n (stale test, not applicable to FM4)"

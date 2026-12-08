@@ -21,13 +21,17 @@ def load(name):
         assert w.getframerate() == 44100 and w.getnframes() >= 256, name
         raw = w.readframes(256)
     samples = struct.unpack("<256h", raw)
-    peak = max(abs(x) for x in samples)
-    # Exactly the tool's library rule: cycle 0, peak-normalised; a silent
-    # cycle (MELLOW_D, QUACK) stays silent. Keep firmware bit-identical to
-    # the WAV data embedded in mworm_tool_*.html.
+    # DC removed first (unipolar PPG-style cycles carry up to ~90% DC: as audio
+    # that is a thump on low notes and half the level gone), then peak-normalised.
+    # A silent cycle (MELLOW_D, QUACK) stays silent. NOTE: this diverges from the
+    # tables embedded in mworm_tool_*.html for the unipolar ones — regenerate
+    # the tool library the same way when next touching it.
+    mean = sum(samples) / len(samples)
+    x = [v - mean for v in samples]
+    peak = max(abs(v) for v in x)
     if peak == 0:
-        return list(samples)
-    return [max(-32768, min(32767, round(x * 32767 / peak))) for x in samples]
+        return [0] * len(samples)
+    return [max(-32768, min(32767, round(v * 32767 / peak))) for v in x]
 
 
 def main():

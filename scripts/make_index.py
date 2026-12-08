@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "fm1-base" / "web"
 
 PRODUCT = "FM-1_239300"
-VERSION = "1.5.1"
+VERSION = "1.5.9"
 
 
 def strip_module(src):
@@ -427,7 +427,7 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "a1b15e3fa38850ef9db849771ce1b96e7785f9c4dc5ab2021f93cc480942af25":
+    if sha != "009e7c9c6bac0d53e7d694c425f23bc2c04972e176c103c4f265459866aed126":
         print(f"warning: {pkg_path} sha256 is {sha}, expected the 1.5.1 package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))

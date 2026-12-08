@@ -96,7 +96,7 @@ int main(void)
 
     /* UI: GLO tab 7 asks, OCT+ applies and persists */
     to(S_NOTE); btn(7); U.tab = 6; CK(U.scr == S_SET, "GLO opens");
-    CK(ntabs() == 7, "GLO has seven tabs");
+    CK(ntabs() == 8, "GLO has eight tabs");
     worm_ui_enc(0, -1);
     CK(U.confirm == 10 && W.midi_in_ch == 1, "MIDI IN knob asks for OCT+");
     btn(0);
@@ -113,6 +113,27 @@ int main(void)
     nor[0xDF00D] = 0;   /* rsv[2] старого проекта: PROJ_ADDR + 13 (proj_t лежит в начале сектора, PRS_OFF — это заголовок пресетов) */
     W.midi_in_ch = 0; worm_store_proj_load();
     CK(W.midi_in_ch == 1, "old project (zero reserve) loads BY CHANNEL");
+
+    /* IN ROUTE: произвольный роутинг каналов (уникальные), остальное игнорируется */
+    W.midi_in_ch = 1; W.mid = 0;
+    { static const uint8_t m[6] = {3,0,1,2,0,0}; memcpy(worm_midi_in_map, m, 6); }
+    silence_all();
+    CK(worm_live_on_ch(2, 60, 100) == 0, "route CH3 -> T1");
+    render(256); CK(voices(0) > 0, "routed CH3 plays T1");
+    worm_live_off_ch(2, 60); render(8192);
+    CK(worm_live_on_ch(0, 61, 100) == 2, "route CH1 -> T3");
+    render(256); CK(voices(2) > 0, "routed CH1 plays T3");
+    worm_live_off_ch(0, 61); render(8192);
+    CK(worm_live_on_ch(5, 62, 100) == -1, "unassigned CH6 ignored");
+    CK(worm_live_on_ch(9, 62, 100) == -1, "unassigned CH10 ignored");
+    worm_live_off_ch(5, 62);
+    /* сохранение/загрузка роутинга через сектор проекта */
+    { static const uint8_t m[6] = {6,5,4,3,2,1}; memcpy(worm_midi_in_map, m, 6); }
+    worm_store_proj_save();
+    { static const uint8_t m[6] = {1,2,3,4,5,6}; memcpy(worm_midi_in_map, m, 6); }
+    worm_store_proj_load();
+    CK(worm_midi_in_map[0] == 6 && worm_midi_in_map[5] == 1, "route survives project reload");
+    { static const uint8_t m[6] = {1,2,3,4,5,6}; memcpy(worm_midi_in_map, m, 6); }
 
     printf(ok ? "MIDI CHAN OK\n" : "MIDI CHAN FAIL\n");
     return !ok;

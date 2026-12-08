@@ -97,7 +97,7 @@ void worm_drum_reset(dr_t *s, int a, const float *k) {
  const int m = (int)(k[0] + .5f); const uint32_t seed = s->rng ? s->rng : 0x9E3779B9u; const float pv = s->lastout;
  memset(s, 0, sizeof *s); s->rng = seed;
  /* ретриг поверх слышного хвоста: старое значение держится и за ~0.7 мс переходит в новый удар — без ступеньки (CB: -0.34 -> +0.33 за 3 сэмпла = щелчок) */
- if (pv > .002f || pv < -.002f) { s->xv = pv; s->xf = 0.f; } else s->xf = 1.f;
+ if (pv != 0.f) { s->xv = pv; s->xf = 0.f; } else s->xf = 1.f;   /* pv теперь пост-gain: после fade-блока он мал (gain/64) — порог .002 пропускал кроссфейд и новый удар стартовал ступенькой */
  s->ea = s->eb = s->em = s->ef = s->en = s->es = 1.f;
  /* бочки стартуют с нулевой фазы синуса: старт с пика (1<<30) давал ступеньку от 0 до 1 в первом сэмпле — щелчок на каждом ударе */
  if (a == ALGO_FD && m == 2) s->p[0] = s->p[1] = (uint32_t)(k[8] * (1.f / 127.f) * 1073741824.f); }
@@ -105,6 +105,7 @@ void worm_drum_reset(dr_t *s, int a, const float *k) {
 #define BLK 64
 int worm_drum_gen(float *o, int n, dr_t *s, int a, const float *k, float pf, float g, float dg) {
  float y[BLK];
+ if (n <= 0) return s->live < 1.5e-4f;
  if (n > BLK) { int d1 = worm_drum_gen(o, BLK, s, a, k, pf, g, dg); int d2 = worm_drum_gen(o + BLK, n - BLK, s, a, k, pf, g + dg * BLK, dg); return d1 && d2; }
  const int m = (int)(k[0] + .5f) < 0 ? 0 : (int)(k[0] + .5f) >= worm_drum_nmodel(a) ? worm_drum_nmodel(a) - 1 : (int)(k[0] + .5f);
  const dm_t *dm = dmod(a, m); float c[DR_NK];
@@ -180,9 +181,11 @@ int worm_drum_gen(float *o, int n, dr_t *s, int a, const float *k, float pf, flo
   for (int q = 0; q < 16; q++) if (fabsf(s->f[q]) < 1e-15f) s->f[q] = 0.f; for (int q = 0; q < 8; q++) { if (fabsf(s->fb[q]) < 1e-15f) s->fb[q] = 0.f; if (fabsf(s->fb2[q]) < 1e-15f) s->fb2[q] = 0.f; } }
  { const int hv = (int)(k[9] + .5f); const float hz = hv >= 2 ? kvf(&HPFD, hv) : 0.f;   /* финальный ФВЧ (у тарелки FM-DRUM — два звена) */
   if (hz > 0.f && !(a == ALGO_MD && (m == 5 || m >= 8))) { const float h = hpa(hz); for (int i = 0; i < n; i++) { float v = hp1(s->f + 12, h, y[i]); if (nh) v = hp1(s->f + 14, h, v); y[i] = v; } } }
- if (s->xf < 1.f) for (int i = 0; i < n; i++) { s->xf += 1.f / 32.f; if (s->xf > 1.f) s->xf = 1.f; y[i] = y[i] * s->xf + s->xv * (1.f - s->xf); }
- s->lastout = y[n - 1];
- for (int i = 0; i < n; i++) { o[i] += y[i] * g; g += dg; }
+ /* кроссфейд ретрига — в ПОСЛЕ-gain домене: xv/lastout хранят последний слышимый сэмпл (уже с gain вызывающего).
+  * Раньше xv был сырым y до gain: после блока затухания (gain -> 0) следующий блок стартовал с полной амплитуды — ступенька ~62x. */
+ for (int i = 0; i < n; i++) { float au = y[i] * g; g += dg;
+  if (s->xf < 1.f) { s->xf += 1.f / 32.f; if (s->xf > 1.f) s->xf = 1.f; au = au * s->xf + s->xv * (1.f - s->xf); }
+  o[i] += au; s->lastout = au; }
  s->live = live; return live < 1.5e-4f;
 }
 

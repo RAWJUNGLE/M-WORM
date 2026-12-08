@@ -71,6 +71,8 @@ static int wt_load(uint32_t base)
         { unsigned j; for (j = 0; j < 15u && nm[j] >= 0x20u && nm[j] < 0x7Fu; j++) wt_names[i][j] = (char)nm[j];
           wt_names[i][j] = 0; }   /* имя из 15 байт без NUL: обрезаем мусор за последним печатным символом */
         for (unsigned k = 0; k < WT_N; k++) wt_cache[i][k] = (int16_t)(b[k * 2u] | ((uint16_t)b[k * 2u + 1u] << 8));
+        { int mean = 0; for (unsigned k = 0; k < WT_N; k++) mean += wt_cache[i][k]; mean /= (int)WT_N;
+          if (mean) for (unsigned k = 0; k < WT_N; k++) wt_cache[i][k] = (int16_t)(wt_cache[i][k] - mean); }   /* DC цикла долой: униполярные таблицы с диска иначе гудят на низких нотах (уровни не трогаем) */
         wt_present[i] = 1;
     }
     return 0;

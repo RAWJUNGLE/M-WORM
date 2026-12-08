@@ -81,7 +81,7 @@ static WORM_POOL float TL[TAPN][BL], TRK_R[TAPN][BL]; /* сухие L/R доро
 /* automation cache (value of every automated parameter at the track's current step) */
 #define NPB8 ((NP + 7) / 8)
 static uint8_t aut_on[NTRK], aut_has[NTRK][NPB8];
-static int16_t aut_val[NTRK][NP];
+static int16_t aut_val[NTRK][NP], aut_tgt[NTRK][NP];   /* val — сглаженное значение (его читает mp), tgt — цель на текущем шаге */
 static int aut_key_step[NTRK]; static int16_t aut_key_n[NTRK]; static uint32_t aut_key_gen[NTRK];
 
 /* ------------------------------------------------------------------------------------------ helpers ---- */
@@ -91,19 +91,12 @@ static inline float psin(int32_t p) {
  float x = (float)p * (1.f / 2147483648.f), y = 4.f * (x - x * fabsf(x));
  return y * (.775f + .225f * fabsf(y));
 }
-static inline uint32_t xs32(uint32_t *s) { uint32_t x = *s; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
 static float ET(int v) { float x = v * (1.f / 127.f); return .002f + 5.f * x * x * x; }
 /* cheap soft clip: odd cubic, flat at +-1 (no division) */
 static inline float sknee(float x) { float a = fabsf(x); if (a <= .9f) return x; float u = (a - .9f) * 10.f; if (u > 1.f) u = 1.f; a = .9f + .1f * u * (2.f - u); return x < 0.f ? -a : a; }
 static inline float sclip(float x) { x = fclamp(x, -1.f, 1.f); return x * (1.5f - .5f * x * x); }
 /* тап 4 TRACK / FX идёт до мастера и лимитера: дорожка выше 1.0 раньше жёстко срезалась (треск в записи); теперь плавное колено 0.8 -> 1.0 (ниже 0.8 сигнал не тронут) */
 static inline int16_t tap16(float x) { const float a = fabsf(x); if (a > .8f) { float u = (a - .8f) * (1.f / .8f); if (u > 1.f) u = 1.f; x = (x < 0.f ? -1.f : 1.f) * (.8f + .2f * u * (2.f - u)); } return (int16_t)(int)(x * 32767.f); }
-static float shape(float x, int t, float d) {
- float g = 1.f + d * (1.f / 127.f) * (t == 1 ? 3.f : t == 2 ? 10.f : 30.f), y = sclip(x * g);
- if (t == 3) y = fclamp(y * 1.3f + .1f, -.6f, .9f);
- return y;
-}
-
 float worm_lfo_value(int lfo) { int t = W.pat; if (t < 0 || t >= NTRK) t = 0; return lfo >= 0 && lfo < NLFO ? lfo_v[t][lfo] : 0.f; }
 void worm_synth_set_patch(const int16_t *p) { memcpy(PP, p, sizeof PP); }
 void worm_synth_i16(int on) { ms_i16 = on ? 1 : 0; }
@@ -173,8 +166,8 @@ static void lfo_block(int bl) {
     if (d == P_L0S + o) rmod += lfo_v[t][j] * 2.f; else if (d == P_L0P + o) dmod += lfo_v[t][j] * .5f; }
    if (rmod < .05f) rmod = .05f;
    if (tp[P_L0Y + o]) { static const float bt[7] = {.25f, .5f, 1.f, 2.f, 4.f, 8.f, 16.f};
-    int di = (tp[P_L0S + o] + 9) / 19; if (di > 6) di = 6; rate = (W.bpm / 60.f) / bt[di];
-   } else rate = .1f + tp[P_L0S + o] * (1.f / 127.f) * 19.9f;
+    int di = (tp[P_L0S + o] + 9) / 19; if (di < 0) di = 0; if (di > 6) di = 6; rate = (W.bpm / 60.f) / bt[di];
+   } else rate = worm_lfo_rate_free(tp[P_L0S + o]);
    lph[t][i] += bl * rate * rmod * (1.f / (float)WORM_FS);
    lfo_v[t][i] = fclamp(lfo_wave(tp[P_L0W + o], lph[t][i], tp, i) * tp[P_L0P + o] * (1.f / 127.f) * dmod, -1.f, 1.f);
    if (m == 2 && prev < 1.f && lph[t][i] >= 1.f) { lfo_on[t][i] = 0; lph[t][i] -= (float)(int)lph[t][i]; }
@@ -191,7 +184,8 @@ static void aut_block(void) {
   int na = W.tr[t].naut;
   if (!W.run || na <= 0) { aut_on[t] = 0; continue; }
   const int st = W.trk_step[t]; const uint32_t g = worm_aut_gen;
-  if (!aut_on[t] || st != aut_key_step[t] || na != aut_key_n[t] || g != aut_key_gen[t]) {
+  const int was = aut_on[t];
+  if (!was || st != aut_key_step[t] || na != aut_key_n[t] || g != aut_key_gen[t]) {
    aut_key_step[t] = st; aut_key_n[t] = (int16_t)na; aut_key_gen[t] = g; memset(aut_has[t], 0, sizeof aut_has[t]);
    if (na > NAUT) na = NAUT;
    /* один проход по точкам: для каждого параметра — ближайшая точка до шага (lo) и после (hi), затем интерполяция.
@@ -206,7 +200,12 @@ static void aut_block(void) {
    for (int j = 0; j < ni; j++) { const int l = lo[j], h = hi[j]; int av;
     if (l < 0) av = a[h].v; else if (h < 0 || l == h) av = a[l].v;
     else { const int ds = a[h].step - a[l].step; av = ds <= 0 ? a[l].v : a[l].v + (int16_t)(((int)(a[h].v - a[l].v)) * (st - a[l].step) / ds); }
-    aut_val[t][ids[j]] = (int16_t)av; }
+    aut_tgt[t][ids[j]] = (int16_t)av; }
+   if (!was) memcpy(aut_val[t], aut_tgt[t], sizeof aut_val[t]);   /* включение автоматизации — без скольжения от устаревших значений */
+  } else {
+   /* сглаживание к цели по блокам: без него значение прыгало ступенькой на границе шага (зиппер на cutoff/громкости) */
+   for (int id = 0; id < NP; id++) if ((aut_has[t][id >> 3] >> (id & 7)) & 1) { const int e = (int)aut_tgt[t][id] - aut_val[t][id];
+    if (e) aut_val[t][id] = (int16_t)(aut_val[t][id] + ((e * 3) >> 3)); }
   }
   aut_on[t] = 1;
  }
@@ -244,6 +243,7 @@ void worm_synth_note_off(int i) { if (i >= 0 && i < NVOICE && V[i].act && !V[i].
 __attribute__((noinline)) void worm_synth_note_off_lv_trk(int note, int trk) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv == note && (trk < 0 || V[i].trk == trk) && !is_drum(&V[i])) rel_voice(&V[i]); }
 void worm_synth_note_off_lv(int note) { worm_synth_note_off_lv_trk(note, -1); }
 void worm_synth_off_trk(int t) { for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) worm_synth_note_off(i); }
+void worm_synth_release_live_all(void) { for (int i = 0; i < NVOICE; i++) if (V[i].act && !V[i].rel && V[i].lv >= 0 && !is_drum(&V[i])) rel_voice(&V[i]); }   /* все зажатые live-ноты (USB-источник пропал — отпускать больше некому) */
 int worm_synth_active(int v) { return v >= 0 && v < NVOICE ? V[v].act : 0; }
 int worm_synth_active_trk(int t) { int n = 0; for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == t) n++; return n; }
 float worm_synth_env4(void) { for (int i = 0; i < NVOICE; i++) if (V[i].act && V[i].trk == W.pat) return V[i].env[4]; return 0.f; }
@@ -291,6 +291,14 @@ static inline float blep(float t, float dt, float idt) {
  * w 11..57 — USER/LIB: таблица в один цикл, pos = BEND (фазовое искажение ph - k*sin(ph)/2pi: монотонно, концы цикла на месте).
  * pos плавно идёт от pos0 к pos за блок (никаких ступенек при модуляции LFO/ENV).
  * Фаза — uint32 на полный цикл: старшие 8 бит = отсчёт 0..255, следующие 16 — дробь (линейная интерполяция). */
+/* значение таблицы на фазе ph: кубическая (Catmull-Rom) интерполяция между сэмплами вместо линейной —
+ * линейная на 256-точках даёт лесенку и призрачные гармоники («8-бит»), кубика их глушит на ~20-30 дБ */
+static inline float wt_at(const int16_t *fr, uint32_t ph) {
+ const uint32_t x = ph >> 24, f = (ph >> 8) & 0xFFFFu;
+ const float t = (float)f * (1.f / 65536.f), t2 = t * t;
+ const float p0 = (float)fr[(x - 1u) & 255u], p1 = (float)fr[x], p2 = (float)fr[(x + 1u) & 255u], p3 = (float)fr[(x + 2u) & 255u];
+ return .5f * ((2.f * p1) + (-p0 + p2) * t + (2.f * p0 - 5.f * p1 + 4.f * p2 - p3) * t2 + (-p0 + 3.f * p1 - 3.f * p2 + p3) * t2 * t);
+}
 static void gen_va(float *o, int n, uint32_t *php, uint32_t inc, float dt, int w, float pw, float pw0, uint32_t *rngp, float g, float dg) {
  uint32_t ph = *php; const float idt = dt > 1e-6f ? 1.f / dt : 0.f;
  if (w >= WAVE_MAIN0 && w < WAVE_USER0) {
@@ -299,10 +307,11 @@ static void gen_va(float *o, int n, uint32_t *php, uint32_t inc, float dt, int w
   for (int i = 0; i < n; i++) {
    const float fp = fclamp(pp, 0.f, 1.f) * (float)(WT_FRAMES - 1);
    int f0 = (int)fp; const float mf = fp - (float)f0; const int f1 = f0 < WT_FRAMES - 1 ? f0 + 1 : f0;
-   const uint32_t x = ph >> 24, x1 = (x + 1u) & 255u; const float fr = (float)((ph >> 8) & 0xFFFFu) * (1.f / 65536.f);
-   const float a0 = (float)T[f0][x], a1 = (float)T[f0][x1], b0 = (float)T[f1][x], b1 = (float)T[f1][x1];
-   const float s0 = a0 + (a1 - a0) * fr, s1 = b0 + (b1 - b0) * fr;
-   o[i] += (s0 + (s1 - s0) * mf) * (1.f / 32768.f) * g;
+   /* кубика в обе стороны: сэмплы внутри кадра (wt_at) и кадры между собой (Catmull-Rom по f0-1/f0/f1/f1+1) */
+   const int fm1 = f0 > 0 ? f0 - 1 : f0, f2 = f1 < WT_FRAMES - 1 ? f1 + 1 : f1;
+   const float sm = wt_at(T[fm1], ph), s0 = wt_at(T[f0], ph), s1 = wt_at(T[f1], ph), s2v = wt_at(T[f2], ph);
+   const float m2 = mf * mf, v = .5f * ((2.f * s0) + (-sm + s1) * mf + (2.f * sm - 5.f * s0 + 4.f * s1 - s2v) * m2 + (-sm + 3.f * s0 - 3.f * s1 + s2v) * m2 * mf);
+   o[i] += v * (1.f / 32768.f) * g;
    g += dg; ph += inc; pp += dp;
   }
   *php = ph; return;
@@ -313,9 +322,7 @@ static void gen_va(float *o, int n, uint32_t *php, uint32_t inc, float dt, int w
   for (int i = 0; i < n; i++) {
    const float k = fclamp(pp, 0.f, 1.f) * .9f;
    const uint32_t pwp = ph - (uint32_t)(int32_t)(k * psin((int32_t)ph) * 683565275.f);   /* k/(2pi) * 2^32 */
-   const uint32_t x = pwp >> 24, x1 = (x + 1u) & 255u; const float fr = (float)((pwp >> 8) & 0xFFFFu) * (1.f / 65536.f);
-   const float a = (float)tab[x];
-   o[i] += (a + ((float)tab[x1] - a) * fr) * (1.f / 32768.f) * g;
+   o[i] += wt_at(tab, pwp) * (1.f / 32768.f) * g;
    g += dg; ph += inc; pp += dp;
   }
   *php = ph; return;
@@ -395,8 +402,8 @@ static void svf_stage(float *x, int n, float *st, float a1, float a2, float a3, 
 
 /* Фильтр q (0 = F1, 1 = F2) на буфере x: cutoff (+ENV) сглажен в ln-Hz, коэффициенты TPT раз в блок. */
 static void flt_run(voice_t *v, const int16_t *tp, int t, int q, float *x, int bl, const float *ev, const float *vl, const float *dr, int first) {
- const int b = q ? P_F2C : P_F1C; int ty = (int)(mp(v, tp, t, b + 2) + .5f); if (ty < 1) return; if (ty > 3) ty = 3;
- const float w = mp(v, tp, t, q ? P_F2W : P_F1W) * (1.f / 127.f); if (w <= 0.f) return;
+ const int b = q ? P_F2C : P_F1C; int ty = (int)(mp(v, tp, t, b + 2) + .5f); if (ty < 1) { memset(v->svf[q], 0, sizeof v->svf[q]); return; } if (ty > 3) ty = 3;
+ const float w = mp(v, tp, t, q ? P_F2W : P_F1W) * (1.f / 127.f); if (w <= 0.f) { memset(v->svf[q], 0, sizeof v->svf[q]); return; }   /* выключен — состояние не замораживаем: иначе ring-check никогда не отпустит голос, а включение даст тычок */
  float lt = LN20 + mp(v, tp, t, b) * (1.f / 127.f) * 6.9077553f + (mp(v, tp, t, b + 3) - 64.f) * (1.f / 64.f) * 2.7725887f * ev[q + 1];
  lt = fclamp(lt, LN20, 9.8f); v->fcl[q] += (lt - v->fcl[q]) * (first ? 1.f : .84f);
  const float Q = .5f + mp(v, tp, t, b + 1) * (1.f / 127.f) * 18.f, g = tanf(3.14159265f * expf(v->fcl[q]) * (1.f / (float)WORM_FS)), kq = 1.f / Q;
@@ -502,7 +509,7 @@ static void voice_run(voice_t *v, int bl, int dst) {
    if (first || rs_now) {   /* фазы сбрасываем только на новом голосе: на ретриггере сброс посреди звука даёт щелчок */
     for (int q = 0; q < 2; q++) if (first || tg_[q]) v->ft[q] = first || rs_[q] ? 0.f : (float)(dl_[q] * dl_[q]) * (2.f / 16129.f);
     const uint32_t hs = v->rng + (uint32_t)v->note * 40503u;   /* детерминированно: rng задаётся при note-on */
-    for (int q = 0; q < 4; q++) { uint32_t h = (hs + (uint32_t)q * 0x9E3779B9u) * 2246822519u; h ^= h >> 15; if (!first) continue; if (PM[ph_ > 4 ? 0 : ph_] >> q & 1) v->ph[q] = 0; else v->ph[q] = h; }
+    for (int q = 0; q < 4; q++) { uint32_t h = (hs + (uint32_t)q * 0x9E3779B9u) * 2246822519u; h ^= h >> 15; if (!first) continue; if (PM[ph_ < 0 || ph_ > 4 ? 0 : ph_] >> q & 1)   /* PHRT в слоте P_OPI: модуль может увести за 0..4 в обе стороны */ v->ph[q] = 0; else v->ph[q] = h; }
    }
    const float dts = (float)bl * (1.f / (float)WORM_FS);
    float e0[2], e1[2];
@@ -575,16 +582,24 @@ static void voice_run(voice_t *v, int bl, int dst) {
 
 /* ------------------------------------------------------------------------------------------ FX ---- */
 #define DLY_N 22050                    /* 0.5 s */
-static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp; static int dly_tail;
+static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur; static int dly_tail;
 #define RC0 1116
 #define RC1 1277
 #define RC2 1422
 #define RC3 1557
+#define RR0 1021
+#define RR1 1177
+#define RR2 1309
+#define RR3 1393
 #define RA0 556
 #define RA1 341
-static WORM_POOL float rv_c[RC0 + RC1 + RC2 + RC3], rv_a[RA0 + RA1];
-static int rv_ci[4], rv_ai[2]; static float rv_lp[4]; static int rv_tail;
-static const int rv_len[4] = {RC0, RC1, RC2, RC3}, rv_off[4] = {0, RC0, RC0 + RC1, RC0 + RC1 + RC2};
+#define RB0 337
+#define RB1 283
+/* 8 гребёнок: левый набор RC*, правый RR* (расстроен на 6–10% ради decorrelation стерео);
+ * вход — 2 allpass-диффузора (rv_a), выход — по одному allpass на сторону (rv_b) */
+static WORM_POOL float rv_c[RC0 + RC1 + RC2 + RC3 + RR0 + RR1 + RR2 + RR3], rv_a[RA0 + RA1], rv_b[RB0 + RB1];
+static int rv_ci[8], rv_ai[2], rv_bi[2]; static float rv_lp[8]; static int rv_tail;
+static const int rv_len[8] = {RC0, RC1, RC2, RC3, RR0, RR1, RR2, RR3}, rv_off[8] = {0, RC0, RC0 + RC1, RC0 + RC1 + RC2, RC0 + RC1 + RC2 + RC3, RC0 + RC1 + RC2 + RC3 + RR0, RC0 + RC1 + RC2 + RC3 + RR0 + RR1, RC0 + RC1 + RC2 + RC3 + RR0 + RR1 + RR2};
 #define CH_N 2048
 static WORM_POOL float ch_buf[CH_N]; static int ch_w, ch_tail; static uint32_t ch_ph;
 static int clk_n; static float clk_f, clk_v; static uint32_t clk_ph;
@@ -597,19 +612,23 @@ void worm_synth_init(void) {
  age_ctr = 0;   /* воспроизводимость: rng голосов (фазы FM при PHRT OFF) не зависит от прошлых прогонов */
  memset(V, 0, sizeof V); memset(aut_on, 0, sizeof aut_on); memset(lfo_mod, 0, sizeof lfo_mod); memset(lph, 0, sizeof lph); memset(lfo_v, 0, sizeof lfo_v);
  for (int t = 0; t < NTRK; t++) { aut_key_step[t] = -1; chv[t] = 1.f; last_f[t] = 0.f; edst[t] = -1; for (int i = 0; i < NLFO; i++) { lfo_on[t][i] = 1; lfo_holdv[t][i] = 0.f; ldst[t][i] = -1; ldx[t][i][0] = ldx[t][i][1] = -1; } }
- memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
- memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_lp, 0, sizeof rv_lp);
+ memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(rv_b, 0, sizeof rv_b); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
+ memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_bi, 0, sizeof rv_bi); memset(rv_lp, 0, sizeof rv_lp); dly_cur = 0.f;
  memset(vcost, 0, sizeof vcost); smp_m = 0;
  memset(vu_env, 0, sizeof vu_env); memset(vu_hold, 0, sizeof vu_hold); memset(vu_hold_n, 0, sizeof vu_hold_n);
  dly_w = 0; dly_lp = 0.f; dly_tail = rv_tail = ch_tail = 0; ch_w = 0; ch_ph = 0; clk_n = 0; dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0.f; lim_g = 1.f; lim_pk = 0.f; lim_hold = 0; lim_gmin = 1.f;
  worm_patch_default(PP);
 }
 
-/* FX parameter with the LFO modulation of every track (full-range, like every other DEST) */
-static float fxp(int id) {
+/* суммарная LFO-модуляция FX-параметра id от всех дорожек (та же сумма, что применяет fxp) — для индикатора на экране FX */
+float worm_fx_mod(int id) {
  float m = 0.f;
  for (int t = 0; t < NTRK; t++) for (int i = 0; i < NLFO; i++) if (ldst[t][i] == id) m += lfo_v[t][i];
- return fclamp(PP[id] + m * (float)(worm_pinfo[id].mx - worm_pinfo[id].mn), (float)worm_pinfo[id].mn, (float)worm_pinfo[id].mx);
+ return m;
+}
+/* FX parameter with the LFO modulation of every track (full-range, like every other DEST) */
+static float fxp(int id) {
+ return fclamp(PP[id] + worm_fx_mod(id) * (float)(worm_pinfo[id].mx - worm_pinfo[id].mn), (float)worm_pinfo[id].mn, (float)worm_pinfo[id].mx);
 }
 
 /* ------------------------------------------------------------------------------------ два ядра ----
@@ -622,34 +641,43 @@ static float fxp(int id) {
 uint32_t (*worm_clk)(void);                       /* тики для замера (plat_ticks24); NULL — баланс по числу голосов */
 
 /* возврат reverb (CPU1 пишет, CPU0 читает после wait) и возвраты delay / chorus (CPU0) */
-static float RVL[BL], RVR[BL], FDL[BL], CVL[BL];
+static float RVL[BL], RVR[BL], FDL[BL], FDR[BL], CVL[BL];
 static float rv_rfb, rv_rdm, rv_rmx; static int rv_bl;   /* параметры блока для задачи reverb (ставит CPU0 до job) */
-/* откат reverb: блок пишет по 64 позиции в каждой из 4 comb и 2 allpass, начиная с их индексов */
-static float RVS[6][BL]; static float rvs_lp[4]; static int rvs_ci[4], rvs_ai[2]; static volatile uint8_t rv_snap;
+/* откат reverb: блок пишет по bl позиций в каждой линии (2 входных allpass + 8 comb + 2 выходных), начиная с их индексов.
+ * RVS — в пуле: в .bss места нет, а снимок нужен только здесь */
+static WORM_POOL float RVS[12][BL]; static float rvs_lp[8]; static int rvs_ci[8], rvs_ai[2], rvs_bi[2]; static volatile uint8_t rv_snap;
 
 static void rv_save(int bl) {
- for (int c = 0; c < 4; c++) { const float *b = rv_c + rv_off[c]; int p = rv_ci[c]; rvs_ci[c] = p; rvs_lp[c] = rv_lp[c];
+ for (int c = 0; c < 8; c++) { const float *b = rv_c + rv_off[c]; int p = rv_ci[c]; rvs_ci[c] = p; rvs_lp[c] = rv_lp[c];
   for (int k = 0; k < bl; k++) { RVS[c][k] = b[p]; if (++p >= rv_len[c]) p = 0; } }
  for (int a = 0; a < 2; a++) { const float *b = rv_a + (a ? RA0 : 0); int p = rv_ai[a]; rvs_ai[a] = p;
-  for (int k = 0; k < bl; k++) { RVS[4 + a][k] = b[p]; if (++p >= (a ? RA1 : RA0)) p = 0; } }
+  for (int k = 0; k < bl; k++) { RVS[8 + a][k] = b[p]; if (++p >= (a ? RA1 : RA0)) p = 0; } }
+ for (int a = 0; a < 2; a++) { const float *b = rv_b + (a ? RB0 : 0); int p = rv_bi[a]; rvs_bi[a] = p;
+  for (int k = 0; k < bl; k++) { RVS[10 + a][k] = b[p]; if (++p >= (a ? RB1 : RB0)) p = 0; } }
 }
 static void rv_restore(int bl) {
- for (int c = 0; c < 4; c++) { float *b = rv_c + rv_off[c]; int p = rvs_ci[c]; rv_ci[c] = p; rv_lp[c] = rvs_lp[c];
+ for (int c = 0; c < 8; c++) { float *b = rv_c + rv_off[c]; int p = rvs_ci[c]; rv_ci[c] = p; rv_lp[c] = rvs_lp[c];
   for (int k = 0; k < bl; k++) { b[p] = RVS[c][k]; if (++p >= rv_len[c]) p = 0; } }
  for (int a = 0; a < 2; a++) { float *b = rv_a + (a ? RA0 : 0); int p = rvs_ai[a]; rv_ai[a] = p;
-  for (int k = 0; k < bl; k++) { b[p] = RVS[4 + a][k]; if (++p >= (a ? RA1 : RA0)) p = 0; } }
+  for (int k = 0; k < bl; k++) { b[p] = RVS[8 + a][k]; if (++p >= (a ? RA1 : RA0)) p = 0; } }
+ for (int a = 0; a < 2; a++) { float *b = rv_b + (a ? RB0 : 0); int p = rvs_bi[a]; rv_bi[a] = p;
+  for (int k = 0; k < bl; k++) { b[p] = RVS[10 + a][k]; if (++p >= (a ? RB1 : RB0)) p = 0; } }
 }
 
-/* reverb блока: 2 allpass-диффузора, 4 comb с затуханием, стерео из суммы / разности comb -> RVL / RVR */
+/* reverb блока: 2 входных allpass-диффузора -> 8 comb с затуханием (левый набор + расстроенный правый)
+ * -> по выходному allpass на сторону. Стерео — из decorrelated comb-наборов, не из суммы/разности. */
 static void rv_core(int bl, int snap) {
  if (snap) { rv_save(bl); rv_snap = 1; }
  const float rfb = rv_rfb, rdm = rv_rdm, rmx = rv_rmx;
- for (int s = 0; s < bl; s++) { float in = BV[s] * .15f, sum = 0.f, dif = 0.f;
+ for (int s = 0; s < bl; s++) { float in = BV[s] * .15f, sumL = 0.f, sumR = 0.f;
   for (int a = 0; a < 2; a++) { float *buf = rv_a + (a ? RA0 : 0); int *ix = &rv_ai[a]; float bo = buf[*ix]; float y = bo - in; buf[*ix] = in + bo * .5f; in = y; if (++*ix >= (a ? RA1 : RA0)) *ix = 0; }
-  for (int c = 0; c < 4; c++) { float *buf = rv_c + rv_off[c]; int *ix = &rv_ci[c]; float o = buf[*ix];
+  for (int c = 0; c < 8; c++) { float *buf = rv_c + rv_off[c]; int *ix = &rv_ci[c]; float o = buf[*ix];
    rv_lp[c] += (1.f - rdm) * (o - rv_lp[c]); buf[*ix] = in + rv_lp[c] * rfb + 1e-18f; if (++*ix >= rv_len[c]) *ix = 0;
-   sum += o; dif += (c & 1) ? -o : o; }
-  RVL[s] = sum * .5f * rmx; RVR[s] = dif * .5f * rmx; }
+   if (c < 4) sumL += o; else sumR += o; }
+  float l = sumL * .5f, r = sumR * .5f;
+  { float *buf = rv_b; int *ix = &rv_bi[0]; float bo = buf[*ix]; float y = bo - l; buf[*ix] = l + bo * .5f; l = y; if (++*ix >= RB0) *ix = 0; }
+  { float *buf = rv_b + RB0; int *ix = &rv_bi[1]; float bo = buf[*ix]; float y = bo - r; buf[*ix] = r + bo * .5f; r = y; if (++*ix >= RB1) *ix = 0; }
+  RVL[s] = l * rmx; RVR[s] = r * rmx; }
 }
 static void rv_job(uint32_t arg) { (void)arg; rv_core(rv_bl, 1); }
 
@@ -737,9 +765,10 @@ void worm_synth_render(int16_t *out, int frames) {
   /* reverb: 4 damped combs + 2 allpasses, stereo from comb sum / difference */
   const float rdec = fxp(P_RDC) * (1.f / 127.f), rdmp = fxp(P_RDM) * (1.f / 127.f), rsz = fxp(P_RSZ) * (1.f / 127.f), rmx = fxp(P_RMX) * (1.f / 127.f);
   const float rfb = .7f + rdec * .28f * (.6f + .4f * rsz), rdm = .05f + rdmp * .85f;
-  if (bus_v) rv_tail = (int)(3.f * (float)RC3 / (float)WORM_FS / (-logf(rfb)) * (float)WORM_FS) + 2048;
+  if (bus_v) rv_tail = (int)(5.f * (float)RC3 / (float)WORM_FS / (-logf(rfb)) * (float)WORM_FS) + 2048;   /* 5 постоянных времени (~-43 дБ) — хвост не обрывается на слышимом уровне */
   const int run_v = bus_v || rv_tail > 0; if (!bus_v && rv_tail > 0) rv_tail -= bl;
-  rv_rfb = rfb; rv_rdm = rdm; rv_rmx = rmx; rv_bl = bl; rv_snap = 0;
+  const float rvfade = bus_v ? 1.f : (rv_tail > 0 ? (rv_tail < 8192 ? rv_tail * (1.f / 8192.f) : 1.f) : 0.f);   /* последние ~185 мс — линейный фейд в ноль вместо рубки */
+  rv_rfb = rfb; rv_rdm = rdm; rv_rmx = rmx * rvfade; rv_bl = bl; rv_snap = 0;
   int two2 = 0;
   if (run_v) { two2 = worm_smp_run ? worm_smp_run(rv_job, 0) : 0; if (!two2) rv_core(bl, 0); }
   if (two) for (int i = 0, k = 0; i < NVOICE; i++) if (smp_mask & (1u << i)) {
@@ -749,17 +778,32 @@ void worm_synth_render(int16_t *out, int frames) {
    k++;
   }
 
-  /* ---- delay: tempo-synced integer tap, one-pole LPF in the feedback path ---- */
+  /* ---- delay: tempo-synced fractional tap, smoothed toward the target (no zipper when BPM/TIME moves),
+   * второй отвод от того же кольца (время + половина, кламп 2048) — стерео-отскок без второй линии;
+   * ОС — через тот же LPF + мягкое насыщение ---- */
   static const float dtt[5] = {.25f, .5f, .75f, 1.f, 2.f};
-  float tm = 60.f / W.bpm * dtt[PP[P_XT] < 0 ? 0 : PP[P_XT] > 4 ? 4 : PP[P_XT]]; while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f;
-  const int dlen = (int)(tm * (float)WORM_FS) < 1 ? 1 : (int)(tm * (float)WORM_FS);
+  float tm;   /* XT 0..4 — деления от темпа (как раньше), >=5 — свободное время (worm_delay_free) */
+  if (PP[P_XT] < 5) { tm = 60.f / W.bpm * dtt[PP[P_XT] < 0 ? 0 : PP[P_XT]]; while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f; }
+  else tm = worm_delay_free(PP[P_XT]);
+  const float dtgt = tm * (float)WORM_FS < 1.f ? 1.f : tm * (float)WORM_FS;
   const float dfb = fxp(P_XFB) * (1.f / 127.f) * .9f, xmx = fxp(P_XMX) * (1.f / 127.f);
   const float dlpa = fclamp((20.f + fxp(P_XFL) * (1.f / 127.f) * 19000.f) * (PI2 / (float)WORM_FS), .001f, 1.f);
-  if (bus_d) { float nrep = dfb > .001f ? fclamp(9.2f / -logf(dfb) + 1.f, 1.f, 40.f) : 1.f; dly_tail = (int)((float)dlen * nrep) + 1024; }
+  if (bus_d) { float nrep = dfb > .001f ? fclamp(9.2f / -logf(dfb) + 1.f, 1.f, 40.f) : 1.f; dly_tail = (int)(dtgt * nrep) + 1024; }
   const int run_d = bus_d || dly_tail > 0; if (!bus_d && dly_tail > 0) dly_tail -= bl;
-  if (run_d) for (int s = 0; s < bl; s++) {
-   int rp = dly_w - dlen; if (rp < 0) rp += DLY_N; float d = dly_buf[rp]; dly_lp += dlpa * (d - dly_lp);
-   dly_buf[dly_w] = BD[s] + dfb * dly_lp + 1e-18f; if (++dly_w >= DLY_N) dly_w = 0; FDL[s] = d * xmx; }
+  if (!bus_d) dly_cur = dtgt; else dly_cur += (dtgt - dly_cur) * .25f;   /* тишина — сразу на цель, игра — плавно */
+  if (run_d) {
+   const float spread = dly_cur * .5f < 2048.f ? dly_cur * .5f : 2048.f;
+   for (int s = 0; s < bl; s++) {
+    float rp = (float)dly_w - dly_cur; if (rp < 0.f) rp += (float)DLY_N;
+    int i0 = (int)rp; float fr = rp - (float)i0; float tl = dly_buf[i0] + (dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - dly_buf[i0]) * fr;
+    float rq = rp - spread; if (rq < 0.f) rq += (float)DLY_N;
+    int j0 = (int)rq; float fq = rq - (float)j0; float tr = dly_buf[j0] + (dly_buf[j0 + 1 >= DLY_N ? 0 : j0 + 1] - dly_buf[j0]) * fq;
+    dly_lp += dlpa * ((tl + tr) * .5f - dly_lp);
+    float fbv = dfb * dly_lp; fbv *= 1.f / (1.f + .3f * fabsf(fbv));   /* мягкое насыщение ОС: теплее и без самовозбуждения */
+    dly_buf[dly_w] = BD[s] + fbv + 1e-18f; if (++dly_w >= DLY_N) dly_w = 0;
+    FDL[s] = tl * xmx; FDR[s] = tr * xmx;
+   }
+  }
   /* ---- chorus ---- */
   const float cbase = (.005f + fxp(P_CDL) * (1.f / 127.f) * .02f) * (float)WORM_FS, cdep = fxp(P_CDP) * (1.f / 127.f) * .008f * (float)WORM_FS, cmx = fxp(P_CMX) * (1.f / 127.f);
   const uint32_t cinc = (uint32_t)(int32_t)((fxp(P_CRT) * (1.f / 20.f) + .1f) * (1.f / (float)WORM_FS) * 4294967296.f);
@@ -782,7 +826,7 @@ void worm_synth_render(int16_t *out, int frames) {
   float pk = 0.f; static float OL[BL], OR_[BL];
   for (int s = 0; s < bl; s++) {
    float l = BL_L[s], r = BR_[s], fxdl = 0.f, fxdr = 0.f, fxvl = 0.f, fxvr = 0.f, fxcl = 0.f, fxcr = 0.f;
-   if (run_d) { const float fd = FDL[s]; l += fd; r += fd; fxdl = fxdr = fd; }
+   if (run_d) { const float fdl = FDL[s], fdr = FDR[s]; l += fdl; r += fdr; fxdl = fdl; fxdr = fdr; }
    if (run_v) { fxvl = RVL[s]; fxvr = RVR[s]; l += fxvl; r += fxvr; }
    if (run_c) { fxcl = fxcr = CVL[s]; l += fxcl; r += fxcr; }
    if (clk_n > 0) { clk_ph += (uint32_t)(int32_t)(clk_f * (1.f / (float)WORM_FS) * 4294967296.f); float k = clk_v * psin((int32_t)clk_ph) * ((float)(--clk_n) * (1.f / 2200.f)); l += k; r += k; }

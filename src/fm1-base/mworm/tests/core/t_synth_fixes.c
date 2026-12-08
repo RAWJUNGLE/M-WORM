@@ -16,11 +16,11 @@ static void render(int n0,int n1){int16_t o[512];for(int n=n0;n<n1;n+=256){worm_
 static float wpk(int a){float m=0;for(int i=0;i<8;i++){float v=fabsf(X[a+i]);if(v>m)m=v;}return m;}
 int main(void){
  /* ---- 1: pitch LFO ---- */
- worm_init();W.tr[0].p[P_OW]=1;W.tr[0].p[P_E0S]=127;W.tr[0].p[P_E0D]=127;W.tr[0].p[P_L0D]=(int16_t)worm_dest_index(P_OPI);   /* TRI, LFO1 -> PITCH, depth 80 по умолчанию */
+ worm_init();W.tr[0].p[P_OW]=1;W.tr[0].p[P_E0S]=127;W.tr[0].p[P_E0D]=127;W.tr[0].p[P_L0D]=(int16_t)worm_dest_index(P_OPI);W.tr[0].p[P_L0P]=80;W.tr[0].p[P_L0W]=1;   /* TRI osc, LFO1 SIN -> PITCH, depth 80 явно (дефолт глубины теперь 0) */
  worm_synth_note_on_v(W.tr[0].p,36,127,44100*2,0,1,-1);render(0,44100);
  {double lo=1e9,hi=-1e9;int last=-1;for(int i=8000;i<44100-1;i++)if(X[i]<0&&X[i+1]>=0){if(last>0){double st=12*log2((44100.0/(i-last))/65.406);if(st<lo)lo=st;if(st>hi)hi=st;}last=i;}
-  printf("pitch LFO @default depth: %.1f .. %.1f st\n",lo,hi);
-  CK(hi<7.5&&lo>-7.5,"pitch LFO default depth stays within ~±5 st (no ±24 siren)");CK(hi-lo>3.f,"pitch LFO still audible");}
+  printf("pitch LFO @depth80: %.1f .. %.1f st\n",lo,hi);
+  CK(hi<7.5&&lo>-7.5,"pitch LFO depth80 stays within ~±5 st (no ±24 siren)");CK(hi-lo>3.f,"pitch LFO still audible");}
  CK(fabsf(worm_mod_span(P_F1C,.5f)-.5f)<1e-6f,"non-pitch params stay linear");
  CK(fabsf(worm_mod_span(P_OPI,1.f)-.25f)<1e-6f&&fabsf(worm_mod_span(P_OPI,-1.f)+.25f)<1e-6f,"pitch full depth = ±12 st");
  /* ---- 2: перезапуск огибающей ---- */

@@ -312,8 +312,8 @@ static void mw_usb_mode_poll(void)
 #endif
 static MW_POOL uint32_t ui_fb32[240 * 240 / 4];   /* кадр: яркость 0..15 (4-битные градации серого), байт на пиксель, слова — для быстрого диффа */
 #define ui_fb ((uint8_t *)ui_fb32)
-static MW_POOL uint32_t ui_prev32[240 * 240 / 4]; /* предыдущий кадр (байт на пиксель, 0..15): дифф-блит сравнивает по 4 пикселя за слово */
-#define ui_prev ((uint8_t *)ui_prev32)
+static MW_POOL uint8_t ui_prev[240 * 240 / 2]; /* предыдущий кадр для дифф-блита, нибблы (2 пикселя/Б, чётный — старший): вдвое меньше пула, картинка та же */
+static int ui_prev_valid;   /* 0 = prev не заполнен (init/смена темы): блит копирует все полосы */
 static MW_POOL uint16_t strip[2][240 * 8];      /* двойной буфер: DMA читает один, пока заполняем другой */
 
 /* уровень 0..15 -> RGB565. 0 = DG1 (оригинал, белый на чёрном), 1..3 = DG2, MD, MM; — цветовые схемы GLO > COLOR.
@@ -373,6 +373,7 @@ static uint32_t blk_n;   /* номер блока рендера (для app_ove
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     blk_n++;
+    if (n > 512) n = 512;   /* mix[]/OUT24 — 512 кадров: блок длиннее читал бы за их концы */
     static int16_t mix[512];
     static float master_sm = -1.f;   /* сглаженная громкость (0..1): без щелчков при кручении Master */
     uint32_t i;
@@ -429,7 +430,7 @@ void app_panic(void)
 void worm_midi_out(int st, int d1, int d2)
 {
     uint32_t cin = ((uint32_t)st >> 4) & 0xFu;
-    if (!plat_midi_out_room(TO_USB)) { worm_out_drop++; return; }
+    if (!plat_midi_out_room(TO_USB)) { worm_out_drop++; worm_tx_dropped = 1; return; }   /* tx() в движке не станет двигать кэш/состояние — повторит на следующем тике */
     worm_out_n++;
     plat_midi_send(cin | ((uint32_t)(st & 0xFF) << 8) | ((uint32_t)(d1 & 0x7F) << 16) | ((uint32_t)(d2 & 0x7F) << 24), TO_USB);
 }
@@ -487,7 +488,7 @@ void app_ui_init(void)
 {
     gray_lut_init((W.theme>=0&&W.theme<=3)?W.theme:0);
     lcd_fill(0, 0, 240, 240, sw16(gray_lut[0]));    /* фон схемы, не всегда чёрный */
-    memset(ui_prev32, 0xFF, sizeof ui_prev32);   /* 0xFF != любой уровень 0..15: перерисуется всё (раньше 0 совпадал с фоном и у светлых схем он оставался чёрным) */
+    ui_prev_valid = 0;   /* предыдущий кадр не заполнен: первый блит нарисует всё */
 }
 
 /* Возврат в сток: HOME+SAVE 2 с -> режим обновления */
@@ -657,21 +658,26 @@ void app_frame(void)
         plat_lights_mid(mid, 0);              /* кнопки меню/REC/BPM на среднем уровне (ярче) */
         plat_lights_breath(lbb, lbk);          /* OCT-/+ и активная страница дышат (плавно) */
     }
-    /* дифф-блит: только изменившиеся полосы по 8 строк; сравнение по слову (4 пикселя), без побитовой возни */
+    /* дифф-блит: только изменившиеся полосы по 8 строк; prev — нибблы (2 пикселя/Б) */
     if (ui_due) {
         const int th = (W.theme>=0&&W.theme<=3)?W.theme:0;   /* GLO > COLOR: смена палитры без перезагрузки */
-        if (th != lut_theme) { gray_lut_init(th); memset(ui_prev32, 0xFF, sizeof ui_prev32); }
-        const uint32_t *fb = ui_fb32; uint32_t *pv = ui_prev32; uint32_t bufi = 0;
+        if (th != lut_theme) { gray_lut_init(th); ui_prev_valid = 0; }
+        uint32_t bufi = 0;
         for (uint32_t y = 0; y < 240; y += 8) {
-            const uint32_t w0 = y * 60u;                    /* 240 px / 4 = 60 слов на строку */
-            uint32_t d = 0;
-            for (uint32_t k = 0; k < 480u && !d; k++) d = (fb[w0 + k] & 0x0F0F0F0Fu) ^ pv[w0 + k];
+            const uint8_t *src = ui_fb + y * 240u;
+            int d = !ui_prev_valid;
+            for (uint32_t p = 0; p < 1920u && !d; p++) { const uint32_t ix = y * 240u + p, c = src[p] & 0xFu;
+                d = c != (uint32_t)((ui_prev[ix >> 1] >> ((ix & 1u) ? 0 : 4)) & 0xFu); }
             if (!d) continue;
-            const uint8_t *src = ui_fb + y * 240u; uint8_t *dst = ui_prev + y * 240u; uint16_t *o = strip[bufi];
-            for (uint32_t p = 0; p < 1920u; p++) { uint8_t c = (uint8_t)(src[p] & 0xFu); o[p] = gray_lut[c]; dst[p] = c; }
+            uint16_t *o = strip[bufi];
+            for (uint32_t p = 0; p < 1920u; p++) { const uint32_t ix = y * 240u + p; uint8_t c = (uint8_t)(src[p] & 0xFu);
+                o[p] = gray_lut[c];
+                if (ix & 1u) ui_prev[ix >> 1] = (uint8_t)((ui_prev[ix >> 1] & 0xF0u) | c);
+                else ui_prev[ix >> 1] = (uint8_t)((ui_prev[ix >> 1] & 0x0Fu) | (c << 4)); }
             lcd_blit(0, y, 240, 8, strip[bufi]);
             bufi ^= 1u;                                       /* следующий blit — другой буфер (DMA читает этот) */
         }
+        ui_prev_valid = 1;
     }
     (void)i;
 }
@@ -686,3 +692,10 @@ void app_loop(void)
 }
 
 void app_say(const char *a, const char *b) { (void)a; (void)b; }
+
+/* worm_store.c — холодный код (флеш только на SAVE/стопе): компилируется здесь, в unity на -Oz, а не отдельным -O2 юнитом: образ иначе не влезает в слот */
+#include "worm/worm_store.c"
+/* холодные модули — тоже в unity на -Oz: MIDI-дорожки и LIVE-мастер-эффекты (образ в слот иначе не влезает) */
+#define MWORM_UNITY 1   /* unity-TU: worm_midi.c без слабой заглушки worm_midi_out (она здесь же, в app.c) */
+#include "worm/worm_midi.c"
+#include "worm/worm_lfx.c"

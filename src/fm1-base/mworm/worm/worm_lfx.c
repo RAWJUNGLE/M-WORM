@@ -7,8 +7,15 @@
  *     8 KB by default = 186 ms. A slice longer than the ring (1/8 or 1/16 at a slow tempo) is shortened to it. The last pressed wins.
  *     RAM: the ring lives in .bss (about 13 KB were free in the last build, see `size`); -DLFX_BUF=2048 halves it.
  *   - filter / crush / duck: no RAM; their amounts come from macros (worm_lfx_set) and from held keys (worm_lfx_key). */
+#ifdef PLAT_HOST
 #include <math.h>
 #include <string.h>
+#endif   /* на устройстве — unity (app.c) */
+#ifndef PLAT_HOST   /* unity-TU: <math.h> тулчейна в include-путях нет — прототипы вручную, fabsf — макросом */
+
+#define fabsf(x) ((x) < 0.f ? -(x) : (x))
+#endif
+static inline float lfx_exp(float x) { const float t = x * (1.f / 32.f); float y = 1.f + t + t * t * .5f + t * t * t * (1.f / 6.f); y *= y; y *= y; y *= y; y *= y; y *= y; return y; }   /* exp(x) для |x|<=6: ряд на x/32 + 5 возведений в квадрат (expf в unity-линке нет) */
 #include "worm.h"
 
 #ifndef LFX_BUF
@@ -53,7 +60,7 @@ static int buf_want(void) {            /* the last pressed buffer effect among t
     return b;
 }
 static float rdb(uint32_t base, float off) {   /* ring read at base+off (off may be negative), linear; relative addressing keeps float exact */
-    const float fo = floorf(off); const int32_t io = (int32_t)fo; const float f = off - fo;
+    int32_t io = (int32_t)off; if ((float)io > off) io--; const float f = off - (float)io;   /* floor(off) без floorf (unity-линк) */
     const uint32_t i = base + (uint32_t)io;
     const float a = (float)ring[i & LFX_MASK], b = (float)ring[(i + 1u) & LFX_MASK];
     return (a + (b - a) * f) * (1.f / 32768.f);
@@ -69,7 +76,7 @@ static uint32_t tb; static float tf;   /* tape read head: ring sample + fraction
 static void start_fx(int fx) {
     mode = fx == LFX_REV ? M_REV : fx == LFX_TAPE ? M_TAPE : fx == LFX_FRZ ? M_FRZ : M_LOOP; pos = 0.f;
     slen = slice_len(fx); st0 = wc - (uint32_t)slen;
-    if (mode == M_TAPE) { tape_r = 1.f; tb = wc - 2u; tf = 0.f; tape_k = powf(.02f, 1.f / (60.f / W.bpm * 44100.f)); }
+    if (mode == M_TAPE) { tape_r = 1.f; tb = wc - 2u; tf = 0.f; tape_k = lfx_exp(-3.912f / (60.f / W.bpm * 44100.f)); }
 }
 static float loop_val(float p) {       /* loop / reverse sample at slice position p (0..slen) */
     const float xf = slen > 2.f * LFX_XF ? LFX_XF : slen * .5f, e = slen - p;
@@ -122,9 +129,9 @@ float worm_lfx_block(float *L, float *R, int n) {
         if (fv == 0 && fa <= 0.f) { fs1l = fs2l = fs1r = fs2r = 0.f; }
         else {
             const int hp = fv > 0; const float u = (float)(fv < 0 ? -fv : fv) * .01f;
-            float fc = hp ? 20.f * powf(150.f, u) : 20000.f * powf(.01f, u);   /* LPF 20 kHz .. 200 Hz, HPF 20 Hz .. 3 kHz */
+            float fc = hp ? 20.f * lfx_exp(u * 5.011f) : 20000.f * lfx_exp(u * -4.605f);   /* LPF 20 kHz .. 200 Hz, HPF 20 Hz .. 3 kHz */
             if (fv == 0) fc = 20000.f;
-            fta = 1.f - expf(-6.2831853f * fc * (1.f / 44100.f)); if (fta > 1.f) fta = 1.f;
+            fta = 1.f - lfx_exp(-6.2831853f * fc * (1.f / 44100.f)); if (fta > 1.f) fta = 1.f;
             if (hp != fhp) { fs1l = fs2l = fs1r = fs2r = 0.f; fhp = hp; }
             const float a0 = fa <= 0.f ? fta : fa, a1 = fta, da = (a1 - a0) / (float)n; float a = a0;
             for (int s = 0; s < n; s++) {

@@ -33,8 +33,9 @@ static void bpm_sync(void){float b=W.bpm;if(b!=bpm_c||q16<=0.f){bpm_c=b;q16=WORM
 #define NPD 16   /* отложенные триггеры (mTime + RETRIG): одна запись на шаг дорожки (аккорд внутри ch[4]); задержка <= 1 шаг,
                   * идущий ретриггер гасится новым шагом дорожки -> одновременно <= 2 на дорожку (12) + 4 запаса. Пул полон — запись
                   * не теряется: крадём хвост ретриггера или играем сразу. */
-typedef struct { uint32_t due; int note,vel,gate,trk; int rint,rleft,vq,rvd; uint8_t act,hit; uint8_t ch[4]; int16_t e[NP]; } pend_t;   /* rint — интервал ретриггера, rleft — осталось ударов, vq/rvd — vel*256 и шаг vel */
+typedef struct { uint32_t due,first,seq; int note,vel,gate,trk; int rint,rleft,vq,rvd; uint8_t act,hit; uint8_t ch[4]; int16_t e[NP]; } pend_t;   /* rint — интервал ретриггера, rleft — осталось ударов, vq/rvd — vel*256 и шаг vel; first — время первого удара (граница обрезки хвостов), seq — порядок создания */
 static WORM_POOL pend_t PD[NPD];
+static uint32_t pd_seq;
 static uint32_t rng=12345; static uint32_t rnd(void){rng=rng*1664525u+1013904223u;return rng>>8;}
 static void arp_reset(void);
 volatile uint32_t worm_aut_gen;   /* растёт при любой правке automation: синт пересчитывает кеш значений шага */
@@ -99,12 +100,11 @@ void worm_effective_trk(const step_t *s,int trk,int16_t *e){memcpy(e,W.tr[trk].p
  if(s){step_preset(s,e);e[P_NR]=s->note;e[P_NV]=s->vel;e[P_NL]=s->len;e[P_NPR]=s->prob;e[P_NCD]=s->cond;for(int i=0;i<s->nl;i++)if(s->lk[i].id<NP)e[s->lk[i].id]=s->lk[i].v;}}
 /* ---- automation (запись вращения ручек на лету) ---- */
 int worm_aut_rec(int trk,int id,int step,int v){if(trk<0||trk>=NTRK)return 0;
- auto_pt_t *a=W.tr[trk].aut;int n=W.tr[trk].naut;
+ auto_pt_t *a=W.tr[trk].aut;int n=W.tr[trk].naut;if(n<0)n=0;if(n>NAUT)n=NAUT;
  if(step<0)step=0;if(step>=NSTEP)step=NSTEP-1;
- worm_aut_gen++;
- for(int i=0;i<n;i++)if(a[i].id==id&&a[i].step==step){a[i].v=(int16_t)v;return 0;}   /* обновить точку */
+ for(int i=0;i<n;i++)if(a[i].id==id&&a[i].step==step){a[i].v=(int16_t)v;worm_aut_gen++;return 0;}   /* обновить точку; gen++ — ПОСЛЕ записи значения (аудио-кэш иначе успеет взять новый ключ со старым значением) */
  if(n>=NAUT)return 1;   /* бюджет исчерпан */
- a[n].step=(uint8_t)step;a[n].id=(uint8_t)id;a[n].v=(int16_t)v;W.tr[trk].naut=(int16_t)(n+1);return 0;}
+ a[n].step=(uint8_t)step;a[n].id=(uint8_t)id;a[n].v=(int16_t)v;W.tr[trk].naut=(int16_t)(n+1);worm_aut_gen++;return 0;}
 void worm_aut_clear_trk(int trk){if(trk<0||trk>=NTRK)return;W.tr[trk].naut=0;worm_aut_gen++;}
 void worm_aut_clear_param(int trk,int id){if(trk<0||trk>=NTRK)return;
  auto_pt_t *a=W.tr[trk].aut;int n=W.tr[trk].naut,o=0;
@@ -211,20 +211,24 @@ static void fire_step(const step_t *s,int trk){const int16_t *tp=W.tr[trk].p;
  if((int)(rnd()%127)>=e[P_NPR])return;   /* PROB 0..127: при PROB=0 шаг не играет никогда */
  if(!worm_cond_hit(e[P_NCD],(uint32_t)TS[trk].loop))return;
  worm_trig_hit(trk);   /* LED мьюта мигает на каждом реально сработавшем шаге, даже если дорожка заглушена */
- for(int i=0;i<NPD;i++)if(PD[i].act&&PD[i].trk==trk&&PD[i].hit)PD[i].act=0;   /* новый шаг дорожки обрывает идущий ретриггер прошлого шага */
  uint32_t ss=step_samples_t(trk);int d=(s->mt+MT_MAX)*(int)worm_step_len()/MT_MAX;   /* mt — % шага 1x (не зависит от скорости дорожки); весь секвенсор задержан на шаг, поэтому -100% = без задержки */
+ { const uint32_t ndue=NOW+(uint32_t)(d>0?d:1);   /* новый шаг обрывает хвосты прошлого — но по времени ЗВУЧАНИЯ, а не запуска:
+   * повторы, запланированные раньше первого удара нового шага, доигрывают (иначе свинг режет ретриггер после первого удара) */
+  for(int i=0;i<NPD;i++)if(PD[i].act&&PD[i].trk==trk&&(int32_t)(PD[i].due-ndue)>=0)PD[i].act=0; }
  uint32_t it;int nh=worm_retrig_hits(s,ss,&it);int len=e[P_NL];if(len<0)len=0;if(len>NLEN-1)len=NLEN-1;
  int gate=(int)(worm_len_samples(len,ss)*.98f);if(gate<1)gate=1;if(nh>1){int g=(int)(it*.65f);if(g<gate)gate=g;}   /* удар ретриггера короче интервала: каждый слышен отдельно */
  int k=-1;for(int i=0;i<NPD;i++)if(!PD[i].act){k=i;break;}
  if(k<0)for(int i=0;i<NPD;i++)if(PD[i].hit&&(k<0||PD[i].rleft<PD[k].rleft))k=i;   /* пул полон: крадём самый короткий хвост ретриггера */
  if(k<0){fire(e[P_NR],e[P_NV],gate,e,trk,1);for(int c=0;c<4;c++)if(s->chord[c])fire(s->chord[c],e[P_NV],gate,e,trk,0);return;}   /* иначе — играть сразу, но не терять */
- pend_t *P=&PD[k];P->due=NOW+(uint32_t)(d>0?d:1);P->act=1;P->trk=trk;P->note=e[P_NR];P->vel=e[P_NV];P->gate=gate;P->hit=0;
+ pend_t *P=&PD[k];P->due=P->first=NOW+(uint32_t)(d>0?d:1);P->seq=++pd_seq;P->act=1;P->trk=trk;P->note=e[P_NR];P->vel=e[P_NV];P->gate=gate;P->hit=0;
  P->rint=(int)it;P->rleft=nh-1;P->vq=e[P_NV]<<8;
  {int ve=e[P_NV]+s->rtv*2;if(ve<1)ve=1;if(ve>127)ve=127;P->rvd=nh>1?((ve-e[P_NV])*256)/(nh-1):0;}   /* R.VEL: наклон громкости к последнему удару */
  for(int c=0;c<4;c++)P->ch[c]=s->chord[c];
  memcpy(P->e,e,sizeof e);}
 /* удар отложенного триггера: нота + аккорд; у ретриггера — следующий удар через rint (перелёт чанка переносится) */
-static void pd_hit(pend_t *P){int v=(P->vq+128)>>8;if(v<1)v=1;if(v>127)v=127;
+static void pd_hit(pend_t *P){
+ if(P->hit)for(int i=0;i<NPD;i++)if(PD[i].act&&PD[i].trk==P->trk&&PD[i].seq>P->seq&&(int32_t)(PD[i].first-P->due)<=0){P->act=0;P->hit=0;return;}   /* устаревший повтор: более новый шаг той же дорожки уже зазвучал не позже этого повтора — серия обрывается на его первом ударе */
+ int v=(P->vq+128)>>8;if(v<1)v=1;if(v>127)v=127;
  worm_synth_retrig_hint(P->hit);   /* P->hit=1 — второй и дальше удары серии */
  fire(P->note,v,P->gate,P->e,P->trk,1);for(int c=0;c<4;c++)if(P->ch[c])fire(P->ch[c],v,P->gate,P->e,P->trk,0);worm_synth_retrig_hint(0);
  if(P->rleft>0){P->rleft--;P->hit=1;P->act=1;P->vq+=P->rvd;P->due+=(uint32_t)P->rint;if(LATE(P->due))P->due=NOW+1u;}else{P->act=0;P->hit=0;}}
@@ -237,8 +241,10 @@ static void live_on_now(int note,int vel);static void live_off_now(int note);sta
 static void live_on_ch_now(int ch,int note,int vel);static void live_off_ch_now(int ch,int note);
 static __attribute__((noinline)) int lvq_push(int on,int note,int vel,int ch){uint8_t h=lvq_h,n=(uint8_t)((h+1)&(NLVQ-1));if(n==lvq_r)return 0;
  LVQ[h].on=(uint8_t)on;LVQ[h].note=(uint8_t)note;LVQ[h].vel=(uint8_t)vel;LVQ[h].ch=(uint8_t)ch;lvq_h=n;return 1;}
+static void trk_mute_now(int t,int on);
 static void seq_drain(void){uint8_t r=tr_req;if(r){tr_req=0;if(r==1)play_now();else stop_now();}
  while(lvq_r!=lvq_h){lvq_t q=LVQ[lvq_r];lvq_r=(uint8_t)((lvq_r+1)&(NLVQ-1));
+  if(q.ch==0xFE){trk_mute_now(q.note,q.vel);continue;}   /* MUTE трека — из аудио-потока, не из UI */
   if(q.ch==0xFF){if(q.on)live_on_now(q.note,q.vel);else live_off_now(q.note);}
   else if(q.on)live_on_ch_now(q.ch,q.note,q.vel);else live_off_ch_now(q.ch,q.note);}}
 /* MIDI IN: по умолчанию (W.midi_in_ch != 0) — канал = трек; SELECTED TRACK — выбранный звуковой трек.
@@ -247,10 +253,10 @@ static void seq_drain(void){uint8_t r=tr_req;if(r){tr_req=0;if(r==1)play_now();e
  * выбранный трек, включая M1-M4. */
 int worm_live_on(int note,int vel){return worm_live_on_ch(-1,note,vel);}
 void worm_live_off(int note){worm_live_off_ch(-1,note);}
-__attribute__((noinline)) int worm_live_on_ch(int ch,int note,int vel){int r=0;if(ch<0)ch=0xFF;else if(W.midi_in_ch){if(ch>=NTRK)return -1;r=ch;}else if(W.mid)return -1;else ch=0xFF;
- if(!lvq_push(1,note,vel,(uint8_t)ch)){if(ch==0xFF)live_on_now(note,vel);else live_on_ch_now(ch,note,vel);}return r;}
-__attribute__((noinline)) void worm_live_off_ch(int ch,int note){if(ch<0)ch=0xFF;else if(W.midi_in_ch){if(ch>=NTRK)return;}else if(W.mid)return;else ch=0xFF;
- if(!lvq_push(0,note,0,(uint8_t)ch)){if(ch==0xFF)live_off_now(note);else live_off_ch_now(ch,note);}}
+__attribute__((noinline)) int worm_live_on_ch(int ch,int note,int vel){int r=0;if(ch<0)ch=0xFF;else if(W.midi_in_ch){int t=-1;for(int i=0;i<NTRK;i++)if(worm_midi_in_map[i]==ch+1){t=i;break;}if(t<0)return -1;r=t;ch=t;}else if(W.mid)return -1;else ch=0xFF;
+ if(!lvq_push(1,note,vel,(uint8_t)ch))return r;   /* очередь полна: ноту теряем, но НЕ трогаем голос из UI-потока (live_on_now мутирует voice_t — гонка с аудио) */return r;}
+__attribute__((noinline)) void worm_live_off_ch(int ch,int note){if(ch<0)ch=0xFF;else if(W.midi_in_ch){int t=-1;for(int i=0;i<NTRK;i++)if(worm_midi_in_map[i]==ch+1){t=i;break;}if(t<0)return;ch=t;}else if(W.mid)return;else ch=0xFF;
+ if(!lvq_push(0,note,0,(uint8_t)ch)){if(ch==0xFF)live_off_now(note);else live_off_ch_now(ch,note);}}   /* note-off при полной очереди применяем сразу: зависшая нота хуже гонки (off только ставит rel-флаг голоса) */
 static void live_on_now(int note,int vel){if(W.mid){worm_midi_live(1,note,vel);return;}   /* выбрана MIDI-дорожка: живая нота уходит в MIDI */
  if(W.p[P_ARM]){arp_note(note);if(arp_n==1){arp_idx=0;arp_dir=1;arp_set=0;arp_cnt=0;arp_tick();}return;}   /* первая нота — сразу первый шаг арпеджио (с гейтом, не держится); следующие — по таймеру */
  fire(note,vel,-1,W.tr[W.pat].p,W.pat,1);}
@@ -260,8 +266,10 @@ static void live_off_now(int note){if(W.mid){worm_midi_live(0,note,0);return;}
 static void live_on_ch_now(int ch,int note,int vel){fire(note,vel,-1,W.tr[ch].p,ch,1);}
 static void live_off_ch_now(int ch,int note){worm_synth_note_off_lv_trk(note,ch);}
 /* MUTE трека: 1 = заглушить (не триггерить новые, погасить звучащие голоса), 0 = включить */
-void worm_trk_mute(int t,int on){if(t<0||t>=NTRK)return;W.tr[t].mute=(int16_t)(on?1:0);
- if(on)worm_synth_off_trk(t);}   /* погасить звучащие голоса трека */
+static void trk_mute_now(int t,int on){if(on)worm_synth_off_trk(t);}   /* погасить звучащие голоса трека (аудио-поток) */
+void worm_trk_mute(int t,int on){if(t<0||t>=NTRK)return;
+ W.tr[t].mute=(int16_t)(on?1:0);   /* флаг — сразу (это состояние, его читают и UI, и аудио): запись int16 атомарна на ядре */
+ if(on&&!lvq_push(2,t,1,0xFE))trk_mute_now(t,1);   /* гашение голосов — через очередь; фолбэк при полной — сразу */}
 int worm_trk_muted(int t){return t>=0&&t<NTRK?W.tr[t].mute!=0:0;}
 void worm_trig(const step_t *s,int trk){fire_step(s,trk);}
 

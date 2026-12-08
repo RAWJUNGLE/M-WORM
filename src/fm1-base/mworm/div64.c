@@ -29,13 +29,14 @@ u64 __umoddi3(u64 n, u64 d) { u64 q = udiv(n, d); return n - q * d; }
 s64 __divdi3(s64 n, s64 d)
 {
     int neg = (n < 0) != (d < 0);
-    u64 q = udiv(n < 0 ? (u64)(-n) : (u64)n, d < 0 ? (u64)(-d) : (u64)d);
-    return neg ? (s64)(-q) : (s64)q;
+    u64 q = udiv(n < 0 ? (u64)0 - (u64)n : (u64)n, d < 0 ? (u64)0 - (u64)d : (u64)d);   /* беззнаковое отрицание: -INT64_MIN не UB */
+    return neg ? (s64)(0 - q) : (s64)q;
 }
 s64 __moddi3(s64 n, s64 d)
 {
-    s64 q = __divdi3(n, d);
-    return n - q * d;
+    u64 un = n < 0 ? (u64)0 - (u64)n : (u64)n, ud = d < 0 ? (u64)0 - (u64)d : (u64)d;
+    u64 r = un - udiv(un, ud) * ud;   /* знак — как у % в C; без знакового переполнения в q*d */
+    return n < 0 ? (s64)(0 - r) : (s64)r;
 }
 
 /* freestanding malloc: a static arena (the DSP's delay line, a few KB).
@@ -50,6 +51,7 @@ static uint32_t arena_used;
 
 void *malloc(uint32_t size)
 {
+    if (size > ARENA_SIZE) return 0;   /* иначе (size+7) завернётся и проверка арены пройдёт мимо */
     size = (size + 7u) & ~7u;
     if (arena_used + size > ARENA_SIZE) return 0;
     void *p = &arena[arena_used];
@@ -58,6 +60,7 @@ void *malloc(uint32_t size)
 }
 void *calloc(uint32_t n, uint32_t sz)
 {
+    if (sz && n > 0xFFFFFFFFu / sz) return 0;
     uint32_t total = n * sz, i;
     uint8_t *p = (uint8_t *)malloc(total);
     if (!p) return 0;
@@ -127,9 +130,11 @@ int vsnprintf(char *s, size_t n, const char *fmt, va_list ap)
     while (*fmt && p < end) {
         if (*fmt != '%') { *p++ = *fmt++; continue; }
         fmt++;
+        if (!*fmt) break;   /* формат кончился на '%': дальше не читаем */
         int width = 0, sign = 0;
-        if (*fmt == '0') { width = fmt[1] - '0'; fmt += 2; }
+        if (*fmt == '0' && fmt[1] >= '0' && fmt[1] <= '9') { width = fmt[1] - '0'; fmt += 2; }
         if (*fmt == '+') { sign = 1; fmt++; }
+        if (!*fmt) break;
         switch (*fmt) {
         case 'd': fmt_int(&p, end, va_arg(ap, int), width, sign); break;
         case 'u': fmt_uint(&p, end, va_arg(ap, unsigned), width); break;

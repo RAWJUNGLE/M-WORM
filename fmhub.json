@@ -1,7 +1,9 @@
 {
-  "what": "M-WORM 1.5.1 is an open-source six-track FM-1 groovebox: fixes the MIDI start/stop crash, routes MIDI in by channel, recovers the USB host, removes save and drum clicks, latches Live Record and unifies tab switching. 1.5 UI: track map, HOME+step mutes, 128 steps, VA/WT/FM and two drum engines, FX.",
+  "what": "M-WORM 1.5.9 is an open-source six-track FM-1 groovebox: stability fixes, dense patterns save in full, per-track MIDI IN routing, stereo reverb, free delay time, cubic wavetables, 128 automation points, bipolar LFO depth. 1.5 UI: track map, VA/WT/FM and two drum engines, FX.",
   "author": "RAWJUNGLE",
-  "kinds": ["groove"],
+  "kinds": [
+    "groove"
+  ],
   "cheat": "https://rawjungle.github.io/M-WORM/MANUAL_EN.html",
   "image": "docs/card.png",
   "color": "#E5F21C",

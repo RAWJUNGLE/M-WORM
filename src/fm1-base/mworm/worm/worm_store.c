@@ -12,7 +12,7 @@
  * mute, FX или MIDI-дорожка не по умолчанию. Нетронутый паттерн хранится как пустой (len=0): при выборе он даёт ЗАВОДСКОЕ состояние
  * (чистые секвенции + весь звук/FX/режимы по умолчанию), от предыдущего паттерна ничего не наследуется («новый пустой паттерн»).
  *
- * RAM: НЕ весь банк, а MRU-кэш из MRU_N (3) упакованных записей по MRU_CAP байт + один секторный буфер sbuf (4 KB).
+ * RAM: НЕ весь банк, а MRU-кэш из MRU_N (2) упакованных записей (большая REC_MAX + малая MRU_SMALL) + один секторный буфер sbuf (4 KB).
  * Банк остаётся во флеше; в RAM только таблица смещений (roff/rlen, 16 записей). Переключение паттерна: упаковать уходящий в кэш,
  * распаковать входящий из кэша (промах — чтение записи из флеша). worm_store_prefetch(m) подтягивает запись заранее (pend_pat:
  * переключение на границе такта не ходит во флеш). Изменённая запись помечена dirty и ждёт flush: пока играет секвенсор, флеш не
@@ -20,7 +20,9 @@
  * Запись во флеш — ленивая (worm_store_flush из main loop, STOP, через FLUSH_DELAY_MS после правки), по одному сектору за вызов.
  * Запись меняет длину -> хвост банка сдвигается на dl: сектора переписываются потоково (при росте — с конца, при усадке — с начала),
  * так что каждый выходной сектор собирается из ещё не тронутых старых данных. Формат банка прежний (WPB1). */
+#ifdef PLAT_HOST
 #include <string.h>
+#endif   /* на устройстве файл входит в unity (app.c): декларации string.h там уже дали платформенные заголовки, а pi32v2 include-пути у unity нет */
 #include "worm.h"
 #define ST_BASE 0x97000u
 #define SECT 4096u
@@ -35,11 +37,13 @@
 #define PRS_REC 126u                                /* 10 имя + 1 used + PRS_NVALS значений + 1 XOR: 32 x 126 + 24 = 4056 < 4096 */
 #define PRS_NAM 10u
 #define LM_OFF 4056u                                /* хвост сектора проекта (40 Б свободно): 'LM' + sw,chain,order + набор банка (6 x id16 + 6 x trk) = 23 Б */
+#define MR_OFF 4080u                                /* MIDI IN routing: 'MR' + map[6] (канал 1..16 или 0=выкл) + XOR = 9 Б, дальше до конца сектора свободно */
 volatile int worm_prs_busy;                         /* во время erase/write проекта пресет шага берёт заводской звук */
 #define FLUSH_DELAY_MS 1500u
 #define NPB ((NP+7)/8)
 #define ST_TRK0 4                                  /* дорожки 0..3 лежат в записи как раньше; остальные — в хвосте (появился с 6 дорожками) */
-#define REC_MAX 8192u                             /* потолок записи одного паттерна при упаковке (плотнее — «BANK FULL») */
+#define REC_MAX 18432u                            /* потолок записи одного паттерна: все 10 дорожек триггерами + все параметры — 17586 Б (плотнее — «BANK FULL») */
+#define MRU_SMALL 8192u                           /* малая ячейка кэша: обычные паттерны и префетч; большая (REC_MAX) — текущий плотный паттерн */
 
 /* .bss, не .pool: пул устройства занят почти целиком (свободно ~10 KB), а в .bss после уборки старых буферов ~55 KB */
 #ifndef PLAT_HOST
@@ -48,13 +52,16 @@ volatile int worm_prs_busy;                         /* во время erase/wri
 #define MW_NOINIT
 #endif
 #ifndef MRU_N
-#define MRU_N 3
+#define MRU_N 2                                   /* текущий паттерн + один кэшированный/предфетченный: суммарный объём mbuf тот же, потолок записи выше */
 #endif
 #ifndef MRU_CAP
 #define MRU_CAP REC_MAX                           /* потолок упакованного паттерна; меньше = меньше SRAM, но раньше «FULL» у плотных паттернов */
 #endif
 typedef struct { int8_t slot; uint8_t dirty, fv; uint16_t len; uint32_t t, fh; } mru_t;   /* slot -1: пусто; len — длина записи в буфере (dirty: новая); fh — хеш записи, как она лежит во флеше (fv: известен) */
-static uint8_t mbuf[MRU_N][MRU_CAP];              /* упакованные записи паттернов (MRU): в .bss — .noinit на устройстве всего 12 КБ */
+static uint8_t mbuf_big[REC_MAX],mbuf_small[MRU_SMALL];   /* ячейки MRU: [0] — большая, [1] — малая; суммарно как раньше (26624 Б) */
+static uint8_t *mbuf_ptr(int i){return i==0?mbuf_big:mbuf_small;}
+static uint32_t mbuf_cap(int i){return i==0?REC_MAX:MRU_SMALL;}
+#define MBUF(i) mbuf_ptr(i)
 static MW_NOINIT uint8_t sbuf[SECT];              /* сектор при сдвиге банка; 4К-буфер сектора проекта/пресетов (вызовы не вложены) */
 static mru_t mru[MRU_N];static uint32_t mru_tick;
 static uint8_t cur_keep;                          /* паттерн загружен из записи, где был только темп (шагов/звука нет): хранить дальше */
@@ -196,7 +203,8 @@ static int unpack_rec(const uint8_t *o,const uint8_t *e){worm_aut_gen++;   /* н
  for(int t=ST_TRK0;t<NTRK;t++)trk_default(t);                 /* дорожки 5-6 берутся из хвоста; нет хвоста (старая запись) — заводские */
  for(int t=0;t<ST_TRK0;t++)if(!(o=unpack_trk(o,e,t)))return -1;
  if(!(o=unpack_patch(o,e,W.p,0)))return -1;
- if(o+2>e){memset(W.mpats,0,sizeof W.mpats);return 0;}   /* старая запись без MIDI: MIDI-секвенции пусты, MIDI-параметры текущие */
+ if(o+2>e){memset(W.mpats,0,sizeof W.mpats);W.p[P_AMO]=worm_pinfo[P_AMO].def;worm_lm_own=0;   /* старая запись без MIDI: ARP-роутинг и макросы — ОСНОВНЫЕ, не предыдущего паттерна */
+  for(int k=0;k<NMTRK;k++)worm_mtrk_default(k);return 0;}
  {unsigned mask=o[0];int amo=o[1];o+=2;W.p[P_AMO]=(int16_t)(amo>4?0:amo);
   for(int k=0;k<NMTRK;k++){
    if(mask&(1u<<k)){if(!(o=unpack_mtrk(o,e,k)))return -1;}
@@ -237,28 +245,33 @@ static uint32_t fnv(uint32_t h,const uint8_t *d,uint32_t n){for(uint32_t i=0;i<n
 static int mru_same_as_flash(int i){const int p=mru[i].slot;if(virt_blank)return mru[i].len==0&&rlen[p]==0;
  if(mru[i].len!=rlen[p])return 0;if(rlen[p]==0)return 1;
  if(!mru[i].fv){uint8_t t[128];uint32_t h=2166136261u;for(uint32_t o=0;o<rlen[p];o+=sizeof t){uint32_t n=rlen[p]-o<sizeof t?rlen[p]-o:sizeof t;if(worm_flash_read(bank_base()+roff[p]+o,t,n))return 0;h=fnv(h,t,n);}mru[i].fh=h;mru[i].fv=1;}
- return fnv(2166136261u,mbuf[i],mru[i].len)==mru[i].fh;}
-/* свободная/вытесняемая ячейка: пусто -> самая старая чистая (не keep1/keep2). -1: все заняты грязными/защищёнными */
-static int mru_victim(int keep1,int keep2){int b=-1;
- for(int i=0;i<MRU_N;i++){if(mru[i].slot<0)return i;if(mru[i].slot==keep1||mru[i].slot==keep2||mru[i].dirty)continue;if(b<0||mru[i].t<mru[b].t)b=i;}return b;}
+ return fnv(2166136261u,MBUF(i),mru[i].len)==mru[i].fh;}
+/* свободная/вытесняемая ячейка под запись длиной need: пусто (сначала малая) -> самая старая чистая (не keep1/keep2). -1: все заняты грязными/защищёнными */
+static int mru_victim(int keep1,int keep2,uint32_t need){int b=-1;
+ for(int i=MRU_N-1;i>=0;i--)if(mbuf_cap(i)>=need&&mru[i].slot<0)return i;
+ for(int i=0;i<MRU_N;i++){if(mbuf_cap(i)<need)continue;if(mru[i].slot==keep1||mru[i].slot==keep2||mru[i].dirty)continue;if(b<0||mru[i].t<mru[b].t)b=i;}return b;}
 /* то же, но если все ячейки грязные и секвенсор стоит — сначала сбросить грязные во флеш (при игре флеш не трогаем: -1) */
-static int mru_alloc(int keep1,int keep2){int i=mru_victim(keep1,keep2);if(i>=0||W.run)return i;
+static int mru_alloc(int keep1,int keep2,uint32_t need){int i=mru_victim(keep1,keep2,need);if(i>=0||W.run)return i;
  for(;;){int done,r=flush_step(&done);if(r<0){fl_p=-1;break;}if(done)break;}
- return mru_victim(keep1,keep2);}
+ return mru_victim(keep1,keep2,need);}
 /* запись паттерна p -> ячейка кэша (читает из флеша при промахе). -1: места нет (все ячейки грязные/защищены). *empty=1: записи нет (пустой паттерн) */
-static int mru_load(int p,int keep1){int i=mru_find(p);if(i>=0){mru[i].t=++mru_tick;return i;}
- job_sync();
+static int mru_load2(int p,int keep1,int sync){int i=mru_find(p);if(i>=0){mru[i].t=++mru_tick;return i;}
  if(rlen[p]==0)return -2;                                   /* пустой паттерн: кэшировать нечего */
- i=mru_alloc(keep1,p);if(i<0)return -1;
- if(worm_flash_read(bank_base()+roff[p],mbuf[i],rlen[p]))return -3;
- mru[i].slot=(int8_t)p;mru[i].dirty=0;mru[i].len=(uint16_t)rlen[p];mru[i].t=++mru_tick;mru[i].fh=fnv(2166136261u,mbuf[i],rlen[p]);mru[i].fv=1;return i;}
+ if(rlen[p]>REC_MAX)return -3;                              /* запись чужого формата/битая: в ячейку не влезет, не читаем */
+ if(fl_p>=0&&!sync)return -1;                               /* сдвиг банка идёт: читать флеш нельзя, а job_sync во время игры — щелчки */
+ job_sync();
+ i=mru_alloc(keep1,p,rlen[p]);if(i<0)return -1;
+ if(worm_flash_read(bank_base()+roff[p],MBUF(i),rlen[p]))return -3;
+ mru[i].slot=(int8_t)p;mru[i].dirty=0;mru[i].len=(uint16_t)rlen[p];mru[i].t=++mru_tick;mru[i].fh=fnv(2166136261u,MBUF(i),rlen[p]);mru[i].fv=1;return i;}
+static int mru_load(int p,int keep1){return mru_load2(p,keep1,1);}
 /* текущее состояние -> запись паттерна W.slot в ячейку кэша (dirty, если отличается от флеша); -1 — не влезло/нет места */
 static int commit_cur(void){if(img_bank<0)return 0;worm_trk_sync();job_sync();
- int i=mru_find(W.slot);if(i<0){i=mru_alloc(-1,-1);if(i<0)return -1;}
- uint8_t *e=pack_rec(mbuf[i],mbuf[i]+MRU_CAP);
+ int i=mru_find(W.slot);if(i<0){i=mru_alloc(-1,-1,0);if(i<0)return -1;}
+ uint8_t *dst=MBUF(i),*e=pack_rec(dst,dst+mbuf_cap(i));
+ if(!e&&mbuf_cap(i)<REC_MAX){int j=mru_alloc(-1,-1,REC_MAX);if(j>=0){mru[i].slot=-1;mru[i].dirty=0;i=j;dst=MBUF(i);e=pack_rec(dst,dst+REC_MAX);}}   /* плотный паттерн — в большую ячейку */
  if(!e){mru[i].slot=-1;mru[i].dirty=0;return -1;}               /* не влезло: ячейка испорчена — сбросить (правки живы в W, паттерн остаётся текущим) */
  if(mru[i].slot!=W.slot)mru[i].fv=0;
- mru[i].slot=(int8_t)W.slot;mru[i].len=(uint16_t)(e-mbuf[i]);
+ mru[i].slot=(int8_t)W.slot;mru[i].len=(uint16_t)(e-MBUF(i));mru[i].dirty=1;   /* кандидат участвует в pending_end уже сейчас (dirty уточнится ниже) */
  if(pending_end(-1)>BANK_SZ){mru[i].slot=-1;mru[i].dirty=0;return -1;}   /* не влезло в банк */
  mru[i].t=++mru_tick;
  const int d=!mru_same_as_flash(i);
@@ -266,7 +279,7 @@ static int commit_cur(void){if(img_bank<0)return 0;worm_trk_sync();job_sync();
  mru[i].dirty=(uint8_t)d;return 0;}
 /* запись паттерна m -> текущее состояние (пустая — «новый паттерн») */
 static void load_rec(int m){int i=img_bank>=0?mru_load(m,W.slot):-2;
- if(i<0||unpack_rec(mbuf[i],mbuf[i]+mru[i].len)<0)new_empty();
+ if(i<0||unpack_rec(MBUF(i),MBUF(i)+mru[i].len)<0)new_empty();
  worm_trk_reload();worm_trk_fix();cur_keep=(uint8_t)(img_bank>=0&&(i>=0?mru[i].len:0)>0&&!cur_content());cur_bpm0=W.bpm;}   /* новый/старый паттерн без BPM наследует текущий темп */
 
 int worm_store_bank_load(int bank){if(bank<0||bank>=NBANK)return -1;int r=0;
@@ -275,11 +288,11 @@ int worm_store_bank_load(int bank){if(bank<0||bank>=NBANK)return -1;int r=0;
  bank_dirty=0;flush_pos=0;W.bank=bank;if(W.slot<0||W.slot>=NPAT)W.slot=0;load_rec(W.slot);return r;}
 int worm_store_pat_switch(int m){if(m<0||m>=NPAT)return -1;if(m==W.slot)return 0;
  if(commit_cur()<0)return -1;      /* не влезло в банк / кэш полон грязными: остаёмся, чтобы не потерять правки */
- if(rlen[m]>0&&mru_find(m)<0&&mru_alloc(-1,m)<0)return -1;   /* входящую некуда подгрузить (все ячейки грязные): остаёмся */
+ if(rlen[m]>0&&mru_find(m)<0&&mru_alloc(-1,m,rlen[m])<0)return -1;   /* входящую некуда подгрузить (все ячейки грязные): остаёмся */
  W.slot=(int8_t)m;load_rec(m);return 0;}
 /* заранее подтянуть запись m в кэш (pend_pat, пока играет): на границе такта остаётся только распаковать. 1 = в кэше / пусто, 0 = нет места */
 int worm_store_prefetch(int m){if(m<0||m>=NPAT||img_bank<0||m==W.slot)return 0;
- if(rlen[m]==0&&mru_find(m)<0)return 1;int i=mru_load(m,W.slot);return i>=0;}
+ if(rlen[m]==0&&mru_find(m)<0)return 1;int i=mru_load2(m,W.slot,0);return i>=0;}   /* без job_sync: префетч — до границы такта, подождёт */
 unsigned worm_store_bank_used(void){unsigned u=0;if(img_bank<0)return 0;for(int p=0;p<NPAT;p++)if(rlen[p])u|=1u<<p;
  for(int i=0;i<MRU_N;i++)if(mru[i].slot>=0&&mru[i].dirty&&mru[i].slot!=W.slot){if(mru[i].len)u|=1u<<mru[i].slot;else u&=~(1u<<mru[i].slot);}
  if(cur_nonempty())u|=1u<<W.slot;else u&=~(1u<<W.slot);return u;}
@@ -294,7 +307,7 @@ static int build_sector(int s,int ci,uint8_t *dst){
  uint32_t a,b;
  a=A>R0?A:R0;b=B<R0+2?B:R0+2;                                    /* заголовок */
  for(uint32_t x=a;x<b;x++)dst[x-A]=(uint8_t)(x==R0?(n&0xFF):(n>>8));
- a=A>RB?A:RB;b=B<RE?B:RE;if(a<b)memcpy(dst+(a-A),mbuf[ci]+(a-RB),b-a);   /* сама запись */
+ a=A>RB?A:RB;b=B<RE?B:RE;if(a<b)memcpy(dst+(a-A),MBUF(ci)+(a-RB),b-a);   /* сама запись */
  b=B<R0?B:R0;if(A<b&&old_read(A,dst,b-A))return -1;               /* всё до записи — как было */
  a=A>RE?A:RE;b=B<E2?B:E2;                                         /* после записи — старый хвост, сдвинутый на dl */
  if(a<b&&old_read((uint32_t)((int32_t)a-fl_dl),dst+(a-A),b-a))return -1;
@@ -314,10 +327,11 @@ static int job_start(void){int b=-1;
  const int s0=(int)((roff[fl_p]-2)/SECT),s1=(int)(((uend>fl_uend2?uend:fl_uend2)-1)/SECT);
  fl_dir=fl_dl>0?-1:1;fl_s=fl_dir>0?s0:s1;fl_s1=fl_dir>0?s1:s0;return 1;}
 static void job_finish(int ci){const int p=fl_p;for(int q=p+1;q<NPAT;q++)roff[q]=(uint32_t)((int32_t)roff[q]+fl_dl);
- rlen[p]=mru[ci].len;uend=fl_uend2;mru[ci].dirty=0;mru[ci].fh=fnv(2166136261u,mbuf[ci],mru[ci].len);mru[ci].fv=1;fl_p=-1;virt_blank=0;}
+ rlen[p]=mru[ci].len;uend=fl_uend2;mru[ci].dirty=0;mru[ci].fh=fnv(2166136261u,MBUF(ci),mru[ci].len);mru[ci].fv=1;fl_p=-1;virt_blank=0;}
 /* один шаг: один сектор. 1 = что-то записано (вернуться позже), 0 = шаг без стирания, <0 = ошибка; *done=1, когда грязных больше нет */
 static int flush_step(int *done){*done=0;
  if(fl_p<0&&!job_start()){*done=1;return 0;}
+ if(fl_s<0||fl_s>=(int)NSEC){fl_p=-1;return -2;}   /* страховка: сектор за пределами банка не пишем (следующий банк!) */
  const int ci=mru_find(fl_p);if(ci<0){fl_p=-1;return -4;}
  if(build_sector(fl_s,ci,sbuf)){fl_p=-1;return -1;}
  int r=write_sector(fl_s,sbuf);if(r<0){fl_p=-1;return r;}
@@ -334,7 +348,7 @@ int worm_store_bank_save(int bank){if(bank!=img_bank||img_bank<0)return 0;int rc
  bank_dirty=0;flush_pos=0;return rc;}
 
 /* 1 = во флеше нечего писать (текущий паттерн и кэш совпадают с флешем): смена банка не стирает сектор. Играющий звук не трогает. */
-int worm_store_bank_clean(void){if(img_bank<0)return 1;(void)commit_cur();return bank_dirty?0:1;}
+int worm_store_bank_clean(void){if(img_bank<0)return 1;if(commit_cur()<0)return 0;return bank_dirty?0:1;}   /* коммит не влез — НЕ чисто: вызывающий отложит смену на STOP */
 
 /* ---- проект: BPM, где мы были, и 32 пользовательских пресета в том же секторе ---- */
 #define PGDUP_ON 0x5A
@@ -370,10 +384,12 @@ int worm_store_preset_save(int i,const char *name,const uint8_t *vals){
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
 
+uint8_t worm_midi_in_map[NTRK] = {1,2,3,4,5,6};   /* MIDI IN BY CHANNEL: входной канал трека (1..16, 0 = выключен); уникальность гарантирует UI, загрузка валидирует */
 int worm_store_proj_save(void){proj_t pr;memset(&pr,0,sizeof pr);pr.magic=PROJ_MAGIC;pr.bpm=W.bpm;pr.bank=(int8_t)W.bank;pr.slot=W.slot;pr.usb_mode=W.usb_mode;pr.rsv[0]=(int8_t)W.theme;pr.rsv[1]=(int8_t)(W.pg_nodup?0:PGDUP_ON);pr.rsv[2]=(int8_t)(W.midi_in_ch?2:1);   /* PAGE DUP: ON хранится меткой PGDUP_ON; 0 (старые проекты с нулевым резервом), 0xFF, прочее = OFF */   /* цветовая схема GLO > COLOR */   /* MIDI IN: 1 = выбранный трек, 2 = по каналу; 0 — старый проект, открывается как по каналу */
+ uint8_t mr[9];mr[0]='M';mr[1]='R';memcpy(mr+2,worm_midi_in_map,NTRK);{uint8_t x=0;for(int i=0;i<8;i++)x^=mr[i];mr[8]=x;}
  uint8_t *buf=sbuf;if(worm_flash_read(PROJ_ADDR,buf,SECT))memset(buf,0xFF,SECT);
- if(!memcmp(buf,&pr,sizeof pr))return 0;   /* проект не изменился: сектор не стираем (SAVE раньше стирал его каждый раз) */
- memcpy(buf,&pr,sizeof pr);
+ if(!memcmp(buf,&pr,sizeof pr)&&!memcmp(buf+MR_OFF,mr,9))return 0;   /* проект и роутинг не изменились: сектор не стираем (SAVE раньше стирал его каждый раз) */
+ memcpy(buf,&pr,sizeof pr);memcpy(buf+MR_OFF,mr,9);
  worm_prs_busy=1;
  int rc=worm_flash_erase(PROJ_ADDR,SECT);if(!rc)rc=worm_flash_write(PROJ_ADDR,buf,SECT);
  worm_prs_busy=0;return rc?-1:0;}
@@ -383,6 +399,10 @@ int worm_store_proj_load(void){proj_t pr;if(worm_flash_read(PROJ_ADDR,&pr,sizeof
   W.theme=(pr.rsv[0]>=0&&pr.rsv[0]<=3)?pr.rsv[0]:0;   /* старые проекты: 0xFF/мусор -> ORIGINAL */
   W.pg_nodup=(pr.rsv[1]==PGDUP_ON)?0:1;   /* ON только по метке: старые проекты (rsv=0) больше не включают PAGE DUP сами */
   W.midi_in_ch=(pr.rsv[2]==1)?0:1;   /* старые проекты (0) и мусор — BY CHANNEL; SELECTED TRACK только по метке 1 */
+  { uint8_t mr[9]; for(int i=0;i<NTRK;i++)worm_midi_in_map[i]=(uint8_t)(i+1);   /* дефолт: тождественный роутинг */
+    if(!worm_flash_read(PROJ_ADDR+MR_OFF,mr,9)&&mr[0]=='M'&&mr[1]=='R'){uint8_t x=0;for(int i=0;i<8;i++)x^=mr[i];
+     if(x==mr[8]){int okm=1;for(int i=0;i<NTRK&&okm;i++){if(mr[2+i]>16)okm=0;for(int j=i+1;j<NTRK;j++)if(mr[2+i]&&mr[2+i]==mr[2+j])okm=0;}
+      if(okm)memcpy(worm_midi_in_map,mr+2,NTRK);}} }
   return 0;}
 
 /* ---- LIVE: настройки и набор макросов банка в хвосте сектора проекта (после пресетов); остальные байты сектора не трогаем ---- */
@@ -424,11 +444,26 @@ void worm_clip_step_clear(step_t *s){if(!s)return;memset(s,0,sizeof *s);}
 int worm_clip_pat_copy(int m){if(m<0||m>=NPAT||img_bank<0)return -1;clip_pb=(int8_t)W.bank;clip_ps=(int8_t)m;return 0;}
 /* запись паттерна src -> ячейка кэша dst (dirty). src == W.slot — сначала зафиксировать текущее состояние */
 static int pat_put(int dst,const uint8_t *rec,uint32_t len){
- if(dst==W.slot){if(len){if(unpack_rec(rec,rec+len)<0)return -1;}else new_empty();
-  worm_trk_reload();worm_trk_fix();cur_keep=0;return commit_cur();}
- int j=mru_find(dst);if(j<0){j=mru_alloc(W.slot,dst);if(j<0)return -1;}
- if(len&&rec!=mbuf[j]){if(rec>mbuf[j]&&rec<mbuf[j]+len){for(int q=(int)len-1;q>=0;q--)mbuf[j][q]=rec[q];}else memcpy(mbuf[j],rec,len);}   /* memmove нет в прошивке; источник может лежать в том же mbuf */
- mru[j].slot=(int8_t)dst;mru[j].len=(uint16_t)len;mru[j].fv=0;mru[j].t=++mru_tick;
+ if(len>REC_MAX)return -1;
+ if(dst==W.slot){
+  if(!len){new_empty();worm_trk_reload();worm_trk_fix();cur_keep=0;cur_bpm0=W.bpm;return commit_cur();}
+  /* снимок текущего состояния — commit_cur в его ячейку: битая запись вставки не оставит смешанный паттерн.
+   * Источник в той же ячейке снимок затёр бы — тогда отказ без изменений (повтор после переключения). */
+  int srcc=-1;for(int k=0;k<MRU_N;k++)if(rec>=MBUF(k)&&rec<MBUF(k)+mbuf_cap(k))srcc=k;
+  int ci=mru_find(W.slot);
+  if(ci<0&&srcc>=0)return -1;                 /* текущий не в кэше, а снимок грозится занять ячейку источника */
+  if(commit_cur()<0)return -1;                /* снимок готов (или текущий не влез — вставку не применяем) */
+  ci=mru_find(W.slot);if(ci<0)return -1;
+  if(unpack_rec(rec,rec+len)<0){              /* восстановить снимок: флеш при этом не трогаем */
+   if(mru[ci].len)unpack_rec(MBUF(ci),MBUF(ci)+mru[ci].len);else new_empty();
+   worm_trk_reload();worm_trk_fix();return -1;}
+  worm_trk_reload();worm_trk_fix();cur_keep=0;cur_bpm0=W.bpm;return commit_cur();}
+ int j=mru_find(dst);if(j<0){j=mru_alloc(W.slot,dst,len);if(j<0)return -1;}
+ if(len&&rec!=MBUF(j)){   /* memmove нет в прошивке; источник может лежать в том же mbuf */
+  if(rec>MBUF(j)&&rec<MBUF(j)+len){for(uint32_t q=0;q<len;q++)MBUF(j)[q]=rec[q];}
+  else if(rec<MBUF(j)&&rec+len>MBUF(j)){for(int q=(int)len-1;q>=0;q--)MBUF(j)[q]=rec[q];}
+  else memcpy(MBUF(j),rec,len);}
+ mru[j].slot=(int8_t)dst;mru[j].len=(uint16_t)len;mru[j].fv=0;mru[j].t=++mru_tick;mru[j].dirty=1;   /* кандидат в pending_end — уже сейчас */
  if(pending_end(-1)>BANK_SZ){mru[j].slot=-1;mru[j].dirty=0;return -1;}
  {const int d=!mru_same_as_flash(j);if(d){bank_dirty=1;dirty_t=worm_ui_now;}mru[j].dirty=(uint8_t)d;}
  return 0;}
@@ -436,8 +471,8 @@ int worm_clip_pat_paste(int m){if(m<0||m>=NPAT||img_bank<0||clip_ps<0||clip_pb!=
  if(commit_cur()<0)return -1;
  if(rlen[src]==0&&mru_find(src)<0)return pat_put(m,0,0);          /* пустой паттерн */
  int i=mru_load(src,W.slot);if(i==-2)return pat_put(m,0,0);if(i<0)return -1;
- if(m==W.slot)return pat_put(m,mbuf[i],mru[i].len);
- int j=mru_find(m);if(j<0){j=mru_alloc(W.slot,src);if(j<0)return -1;}   /* ячейка источника не вытесняется */
+ if(m==W.slot)return pat_put(m,MBUF(i),mru[i].len);
+ int j=mru_find(m);if(j<0){j=mru_alloc(W.slot,src,mru[i].len);if(j<0)return -1;}   /* ячейка источника не вытесняется */
  if(j==i)return -1;
- memcpy(mbuf[j],mbuf[i],mru[i].len);mru[j].slot=(int8_t)m;return pat_put(m,mbuf[j],mru[i].len);}
+ memcpy(MBUF(j),MBUF(i),mru[i].len);mru[j].slot=(int8_t)m;return pat_put(m,MBUF(j),mru[i].len);}
 int worm_clip_pat_clear(int m){if(m<0||m>=NPAT||img_bank<0)return -1;if(m!=W.slot&&commit_cur()<0)return -1;return pat_put(m,0,0);}

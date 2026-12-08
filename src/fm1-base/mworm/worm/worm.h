@@ -48,22 +48,22 @@ int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 м
  X(WH1,"OFS B2",0,127,64,F_FM,0) X(WF1,"DEL A",0,127,0,F_FM,0) X(WM1,"DEL B",0,127,0,F_FM,0) \
  X(ADW,"D/WET",0,127,76,F_PCT,0) X(ADS,"DIST",0,3,0,F_LIST,L_DIST) X(APAN,"PAN",0,127,64,F_PAN,0) X(AVOL,"VOL",0,127,100,F_NUM,0) X(ADR,"DRIVE",0,127,12,F_NUM,0) \
  X(SDL,"DELAY",0,127,0,F_NUM,0) X(SRV,"REVERB",0,127,0,F_NUM,0) X(SCH,"CHORUS",0,127,0,F_NUM,0) \
- X(XT,"TIME",0,4,1,F_LIST,L_XT) X(XFB,"FDBK",0,127,60,F_NUM,0) X(XFL,"FILT",0,127,50,F_NUM,0) X(XMX,"MIX",0,127,127,F_NUM,0) \
+ X(XT,"TIME",0,127,1,F_NUM,0) X(XFB,"FDBK",0,127,60,F_NUM,0) X(XFL,"FILT",0,127,50,F_NUM,0) X(XMX,"MIX",0,127,127,F_NUM,0) \
  X(RSZ,"SIZE",0,127,50,F_NUM,0) X(RDC,"DECAY",0,127,50,F_NUM,0) X(RDM,"DAMP",0,127,40,F_NUM,0) X(RMX,"MIX",0,127,127,F_NUM,0) \
  X(CRT,"RATE",0,127,16,F_CRT,0) X(CDP,"DEPTH",0,127,50,F_NUM,0) X(CDL,"DELAY",0,127,40,F_NUM,0) X(CMX,"MIX",0,127,127,F_NUM,0) \
  X(TRN,"TRANS",0,127,0,F_NUM,0) \
  X(F1C,"CUTOFF",0,127,127,F_HZ,0) X(F1R,"RESO",0,127,0,F_NUM,0) X(F1T,"TYPE",0,3,0,F_LIST,L_FT) X(F1E,"ENV",0,127,96,F_SG,0) \
  X(F2C,"CUTOFF",0,127,127,F_HZ,0) X(F2R,"RESO",0,127,0,F_NUM,0) X(F2T,"TYPE",0,3,0,F_LIST,L_FT) X(F2E,"ENV",0,127,64,F_SG,0) \
  X(F1W,"D/WET",0,127,127,F_PCT,0) X(F2W,"D/WET",0,127,127,F_PCT,0) \
- X(L0D,"DEST",0,127,0,F_LIST,L_LD) X(L0S,"SPEED",0,127,20,F_LHZ,0) X(L0P,"DEPTH",0,127,80,F_NUM,0) X(L0W,"WAVE",0,7,1,F_LIST,L_LW) X(L0M,"MODE",0,3,0,F_LIST,L_LM) X(L0Y,"SYNC",0,1,0,F_LIST,L_LY) X(L0Q,"SLOPE",0,127,64,F_NUM,0) X(L0R,"SMOOTH",0,127,0,F_NUM,0) X(L0T,"SHIFT",0,127,64,F_SG,0) \
- X(L1D,"DEST",0,127,0,F_LIST,L_LD) X(L1S,"SPEED",0,127,20,F_LHZ,0) X(L1P,"DEPTH",0,127,80,F_NUM,0) X(L1W,"WAVE",0,7,1,F_LIST,L_LW) X(L1M,"MODE",0,3,0,F_LIST,L_LM) X(L1Y,"SYNC",0,1,0,F_LIST,L_LY) X(L1Q,"SLOPE",0,127,64,F_NUM,0) X(L1R,"SMOOTH",0,127,0,F_NUM,0) X(L1T,"SHIFT",0,127,64,F_SG,0) \
- X(L2D,"DEST",0,127,0,F_LIST,L_LD) X(L2S,"SPEED",0,127,20,F_LHZ,0) X(L2P,"DEPTH",0,127,80,F_NUM,0) X(L2W,"WAVE",0,7,2,F_LIST,L_LW) X(L2M,"MODE",0,3,0,F_LIST,L_LM) X(L2Y,"SYNC",0,1,0,F_LIST,L_LY) X(L2Q,"SLOPE",0,127,64,F_NUM,0) X(L2R,"SMOOTH",0,127,0,F_NUM,0) X(L2T,"SHIFT",0,127,64,F_SG,0) \
- X(L3D,"DEST",0,127,0,F_LIST,L_LD) X(L3S,"SPEED",0,127,20,F_LHZ,0) X(L3P,"DEPTH",0,127,80,F_NUM,0) X(L3W,"WAVE",0,7,0,F_LIST,L_LW) X(L3M,"MODE",0,3,0,F_LIST,L_LM) X(L3Y,"SYNC",0,1,0,F_LIST,L_LY) X(L3Q,"SLOPE",0,127,64,F_NUM,0) X(L3R,"SMOOTH",0,127,0,F_NUM,0) X(L3T,"SHIFT",0,127,64,F_SG,0) \
+ X(L0D,"DEST",0,127,0,F_LIST,L_LD) X(L0S,"SPEED",0,127,20,F_LHZ,0) X(L0P,"DEPTH",-127,127,0,F_NUM,0) X(L0W,"WAVE",0,7,0,F_LIST,L_LW) X(L0M,"MODE",0,3,0,F_LIST,L_LM) X(L0Y,"SYNC",0,1,0,F_LIST,L_LY) X(L0Q,"SLOPE",0,127,64,F_NUM,0) X(L0R,"SMOOTH",0,127,0,F_NUM,0) X(L0T,"SHIFT",0,127,64,F_SG,0) \
+ X(L1D,"DEST",0,127,0,F_LIST,L_LD) X(L1S,"SPEED",0,127,20,F_LHZ,0) X(L1P,"DEPTH",-127,127,0,F_NUM,0) X(L1W,"WAVE",0,7,0,F_LIST,L_LW) X(L1M,"MODE",0,3,0,F_LIST,L_LM) X(L1Y,"SYNC",0,1,0,F_LIST,L_LY) X(L1Q,"SLOPE",0,127,64,F_NUM,0) X(L1R,"SMOOTH",0,127,0,F_NUM,0) X(L1T,"SHIFT",0,127,64,F_SG,0) \
+ X(L2D,"DEST",0,127,0,F_LIST,L_LD) X(L2S,"SPEED",0,127,20,F_LHZ,0) X(L2P,"DEPTH",-127,127,0,F_NUM,0) X(L2W,"WAVE",0,7,0,F_LIST,L_LW) X(L2M,"MODE",0,3,0,F_LIST,L_LM) X(L2Y,"SYNC",0,1,0,F_LIST,L_LY) X(L2Q,"SLOPE",0,127,64,F_NUM,0) X(L2R,"SMOOTH",0,127,0,F_NUM,0) X(L2T,"SHIFT",0,127,64,F_SG,0) \
+ X(L3D,"DEST",0,127,0,F_LIST,L_LD) X(L3S,"SPEED",0,127,20,F_LHZ,0) X(L3P,"DEPTH",-127,127,0,F_NUM,0) X(L3W,"WAVE",0,7,0,F_LIST,L_LW) X(L3M,"MODE",0,3,0,F_LIST,L_LM) X(L3Y,"SYNC",0,1,0,F_LIST,L_LY) X(L3Q,"SLOPE",0,127,64,F_NUM,0) X(L3R,"SMOOTH",0,127,0,F_NUM,0) X(L3T,"SHIFT",0,127,64,F_SG,0) \
  X(E0A,"ATK",0,127,0,F_NUM,0) X(E0D,"DEC",0,127,61,F_NUM,0) X(E0S,"SUS",0,127,64,F_NUM,0) X(E0R,"REL",0,127,64,F_NUM,0) \
  X(E1A,"ATK",0,127,0,F_NUM,0) X(E1D,"DEC",0,127,61,F_NUM,0) X(E1S,"SUS",0,127,64,F_NUM,0) X(E1R,"REL",0,127,64,F_NUM,0) \
  X(E2A,"ATK",0,127,0,F_NUM,0) X(E2D,"DEC",0,127,61,F_NUM,0) X(E2S,"SUS",0,127,64,F_NUM,0) X(E2R,"REL",0,127,64,F_NUM,0) \
  X(E3A,"ATK",0,127,0,F_NUM,0) X(E3D,"DEC",0,127,61,F_NUM,0) X(E3S,"SUS",0,127,64,F_NUM,0) X(E3R,"REL",0,127,64,F_NUM,0) \
- X(E4A,"ATK",0,127,0,F_NUM,0) X(E4D,"DEC",0,127,61,F_NUM,0) X(E4S,"SUS",0,127,64,F_NUM,0) X(E4R,"REL",0,127,64,F_NUM,0) X(E4M,"DEST",0,127,0,F_LIST,L_LD) X(E4P,"DEPTH",0,127,64,F_NUM,0) \
+ X(E4A,"ATK",0,127,0,F_NUM,0) X(E4D,"DEC",0,127,61,F_NUM,0) X(E4S,"SUS",0,127,64,F_NUM,0) X(E4R,"REL",0,127,64,F_NUM,0) X(E4M,"DEST",0,127,0,F_LIST,L_LD) X(E4P,"DEPTH",-127,127,64,F_NUM,0) \
  X(E0X,"DRIVE",0,127,0,F_NUM,0) X(E0N,"PAN",0,127,64,F_PAN,0) X(E0V,"VOL",0,127,100,F_NUM,0) X(E1X,"DRIVE",0,127,0,F_NUM,0) X(E1N,"PAN",0,127,64,F_PAN,0) X(E1V,"VOL",0,127,100,F_NUM,0) X(E2X,"DRIVE",0,127,0,F_NUM,0) X(E2N,"PAN",0,127,64,F_PAN,0) X(E2V,"VOL",0,127,100,F_NUM,0) X(E3X,"DRIVE",0,127,0,F_NUM,0) X(E3N,"PAN",0,127,64,F_PAN,0) X(E3V,"VOL",0,127,100,F_NUM,0) \
  X(EUH,"E.HITS",0,16,0,F_NUM,0) X(EUO,"E.OFS",0,15,0,F_NUM,0) X(EUL,"E.LIMIT",1,16,16,F_NUM,0) X(EUM,"E.MUTE",0,1,0,F_LIST,L_ON) \
  X(GSC,"SCALE",0,7,0,F_LIST,L_SCALE) X(GRT,"ROOT",0,11,0,F_LIST,L_NOTE) X(GCH,"CHORD",0,4,0,F_LIST,L_CHORD) X(GTR,"TRANSP",-12,12,0,F_SGN,0) \
@@ -86,10 +86,10 @@ enum { F_NUM,F_PCT,F_SG,F_SGN,F_LIST,F_NOTE,F_HZ,F_LHZ,F_CRT,F_PAN,F_FRT,F_PGM,F
  X(MCH,"CHAN",1,16,1,F_NUM,0) X(MPG,"PROG",-1,127,-1,F_PGM,0) X(MBM,"BK.MSB",-1,127,-1,F_OFFN,0) X(MBL,"BK.LSB",-1,127,-1,F_OFFN,0) \
  X(MVL,"VOL",-1,127,-1,F_OFFN,0) X(MPN,"PAN",-1,127,-1,F_OFFN,0) X(MQZ,"QUANT",0,1,1,F_LIST,L_ON) X(MCD,"CHORD",0,4,0,F_LIST,L_CHORD) X(MMT,"MUTE",0,1,0,F_LIST,L_ON) \
  X(MAM,"ARPMOD",0,4,0,F_LIST,L_ARP) X(MAS,"ARPSPD",0,4,1,F_LIST,L_XT) X(MAO,"ARPOCT",1,4,1,F_NUM,0) X(MAG,"ARPGAT",1,127,100,F_NUM,0) \
- X(M0C,"CC",-1,127,-1,F_OFFN,0) X(M0B,"BASE",0,127,64,F_NUM,0) X(M0D,"DEPTH",0,127,0,F_NUM,0) X(M0S,"SPEED",0,127,20,F_LHZ,0) X(M0W,"WAVE",0,6,1,F_LIST,L_MLW) X(M0Y,"SYNC",0,1,0,F_LIST,L_LY) X(M0P,"PHASE",0,127,0,F_NUM,0) \
- X(M1C,"CC",-1,127,-1,F_OFFN,0) X(M1B,"BASE",0,127,64,F_NUM,0) X(M1D,"DEPTH",0,127,0,F_NUM,0) X(M1S,"SPEED",0,127,20,F_LHZ,0) X(M1W,"WAVE",0,6,1,F_LIST,L_MLW) X(M1Y,"SYNC",0,1,0,F_LIST,L_LY) X(M1P,"PHASE",0,127,0,F_NUM,0) \
- X(M2C,"CC",-1,127,-1,F_OFFN,0) X(M2B,"BASE",0,127,64,F_NUM,0) X(M2D,"DEPTH",0,127,0,F_NUM,0) X(M2S,"SPEED",0,127,20,F_LHZ,0) X(M2W,"WAVE",0,6,1,F_LIST,L_MLW) X(M2Y,"SYNC",0,1,0,F_LIST,L_LY) X(M2P,"PHASE",0,127,0,F_NUM,0) \
- X(M3C,"CC",-1,127,-1,F_OFFN,0) X(M3B,"BASE",0,127,64,F_NUM,0) X(M3D,"DEPTH",0,127,0,F_NUM,0) X(M3S,"SPEED",0,127,20,F_LHZ,0) X(M3W,"WAVE",0,6,1,F_LIST,L_MLW) X(M3Y,"SYNC",0,1,0,F_LIST,L_LY) X(M3P,"PHASE",0,127,0,F_NUM,0) \
+ X(M0C,"CC",-1,127,-1,F_OFFN,0) X(M0B,"BASE",0,127,64,F_NUM,0) X(M0D,"DEPTH",-127,127,0,F_NUM,0) X(M0S,"SPEED",0,127,20,F_LHZ,0) X(M0W,"WAVE",0,6,0,F_LIST,L_MLW) X(M0Y,"SYNC",0,1,0,F_LIST,L_LY) X(M0P,"PHASE",0,127,0,F_NUM,0) \
+ X(M1C,"CC",-1,127,-1,F_OFFN,0) X(M1B,"BASE",0,127,64,F_NUM,0) X(M1D,"DEPTH",-127,127,0,F_NUM,0) X(M1S,"SPEED",0,127,20,F_LHZ,0) X(M1W,"WAVE",0,6,0,F_LIST,L_MLW) X(M1Y,"SYNC",0,1,0,F_LIST,L_LY) X(M1P,"PHASE",0,127,0,F_NUM,0) \
+ X(M2C,"CC",-1,127,-1,F_OFFN,0) X(M2B,"BASE",0,127,64,F_NUM,0) X(M2D,"DEPTH",-127,127,0,F_NUM,0) X(M2S,"SPEED",0,127,20,F_LHZ,0) X(M2W,"WAVE",0,6,0,F_LIST,L_MLW) X(M2Y,"SYNC",0,1,0,F_LIST,L_LY) X(M2P,"PHASE",0,127,0,F_NUM,0) \
+ X(M3C,"CC",-1,127,-1,F_OFFN,0) X(M3B,"BASE",0,127,64,F_NUM,0) X(M3D,"DEPTH",-127,127,0,F_NUM,0) X(M3S,"SPEED",0,127,20,F_LHZ,0) X(M3W,"WAVE",0,6,0,F_LIST,L_MLW) X(M3Y,"SYNC",0,1,0,F_LIST,L_LY) X(M3P,"PHASE",0,127,0,F_NUM,0) \
  X(AMO,"TO MIDI",0,4,0,F_LIST,L_AMO)
 /* ---- РЕТРИГГЕР шага (NOTE TRIG + EDIT): «виртуальные» id после MIDI-параметров ----
  * Значения живут в самом шаге (step_t.rtr/rtl/rtv), как VEL/LEN/PROB/COND; W.p[id] — значение для новых шагов.
@@ -186,6 +186,7 @@ void worm_patch_default(int16_t *p);
 float worm_mod_span(int id,float m);            /* модуляция m (сумма LFO/ENV, ±1) -> доля полного диапазона параметра (PITCH/OCT: ±1 октава, квадратичная кривая) */
 void worm_preset_load(int16_t *p, int i);       /* keeps globals; сначала пользовательский из NOR, потом заводской */
 int  worm_preset_save_cur(int i);               /* сохранить звук текущей дорожки в слот i (NOR) */
+int  worm_preset_save_p(int i,const int16_t *p);/* сохранить снимок звука p в слот i (NOR) */
 extern volatile int worm_prs_busy;              /* 1 во время стирания/записи сектора проекта: пресет шага не читает NOR */
 /* Per-track vs глобальные (FX/мастер) параметры. Глобальные = общий FX-процессор
  * (delay/reverb/chorus настройки + мастер-уровни каналов + режимы секвенсора + scale/arp).
@@ -203,6 +204,7 @@ void worm_synth_note_off(int voice);
 void worm_synth_note_off_lv(int note);           /* выключить ВСЕ голоса live-ноты note (main+chord+unison) */
 void worm_synth_note_off_lv_trk(int note, int trk);   /* то же, но только голоса трека trk (MIDI IN по каналу) */
 void worm_synth_off_trk(int t);                  /* погасить (release) все голоса трека t */
+void worm_synth_release_live_all(void);          /* отпустить все зажатые live-голоса (gate<0): USB пропал/хост выкл */
 void worm_synth_set_patch(const int16_t *p);    /* live params (fx, lfo, master) */
 void worm_synth_render(int16_t *out, int frames);/* interleaved stereo */
 /* Второе ядро (CPU1): движок голоса делится по индексам V[trk] == trk. Платформа (app.c) ставит
@@ -229,7 +231,7 @@ typedef struct { uint8_t on, note, vel, len, prob, cond; int8_t mt; uint8_t nl; 
                                                              * rtr = частота (L_RTR, 0 = OFF), rtl = длительность (L_RTL, 0 = как LEN ноты), rtv = наклон velocity (-63..63) */
 typedef struct { step_t s[NSTEP]; } pattern_t;
 /* automation (запись вращения ручек на лету): точка = (шаг, параметр, значение). Между точками — линейная интерполяция. */
-#define NAUT 64   /* бюджет точек automation на трек */
+#define NAUT 128   /* бюджет точек automation на трек */
 typedef struct { uint8_t step; uint8_t id; int16_t v; } auto_pt_t;
 typedef struct {
     int16_t p[NPALL]; float bpm; int bank, pat; int8_t slot; int8_t usb_out; int8_t usb_host; int8_t usb_local; int8_t usb_mode; int8_t theme; int8_t pg_nodup; int8_t midi_in_ch;   /* midi_in_ch: 0 = MIDI IN играет выбранный трек (как раньше), 1 = по каналу (T1-T6 = CH1-6); pg_nodup: 0 = PAGE DUP ON, 1 = OFF (по умолчанию); theme: 0 = DG1 (оригинал), 1 = DG2, 2 = MD, 3 = MM; usb_out: 0 = MASTER (24 бит/48 кГц), 1 = TRACK 1-3 (6 кан., 16/44.1), 2 = TRACK 4-6 (6 кан.), 3 = FX (6 кан.); usb_mode: 0 = MASS STORAGE, 1 = AUDIO+MIDI */ pattern_t pats[NTRK];   /* pat — выбранная ДОРОЖКА (0..3); slot — текущий ПАТТЕРН банка (0..NPAT-1): снимок всех дорожек, звука и FX */
@@ -275,6 +277,10 @@ int worm_cond_hit(int cond, uint32_t loop);       /* условие тригге
 int worm_beat_idx(void);                         /* доля такта 0..3, звучащая сейчас; -1 — стоп */
 uint32_t worm_beat_phase(void);                  /* beat (quarter) phase 0..0xFFFFFFFF, sample-accurate */
 float worm_lfo_value(int lfo);                   /* текущее значение LFO выбранной дорожки (-1..1) для отображения */
+float worm_fx_mod(int id);                       /* суммарная LFO-модуляция FX-параметра от всех дорожек (для индикатора) */
+float worm_lfo_rate_free(int v);                 /* свободная скорость LFO (Гц) по SPEED 0..127, с супермедленным низом */
+float worm_delay_free(int v);                    /* свободное время дилея (сек) по TIME 5..127: 10 мс..0.5 с экспонентой */
+extern uint8_t worm_midi_in_map[6];              /* MIDI IN BY CHANNEL: входной канал каждого звукового трека (1..16, 0 = выкл), без повторов */
 #define NENV 5     /* огибающие дорожки: E0 = amp OSC1, E3 = amp OSC2, E1/E2 = фильтры 1/2, E4 = свободная (DEST-маппинг) */
 int  worm_step_lock_get(const step_t *s, int id, int *v);
 void worm_step_lock_set(step_t *s, int id, int v);
@@ -301,6 +307,7 @@ int  worm_trk_muted(int t);                     /* 1 = трек t заглуше
 /* ---- MIDI-дорожки (worm_midi.c): секвенсор, CC-LFO, арпеджио и вывод MIDI по USB ---- */
 /* Платформа (app.c) отправляет сообщение: st = статус (0x80|chan ...), d1/d2 — данные. Слабое определение в worm_midi.c ничего не шлёт. */
 void worm_midi_out(int st, int d1, int d2);
+extern volatile int worm_tx_dropped;   /* plat-обёртка (app.c) ставит 1, если сообщение не влезло в выходное кольцо: tx() тогда не двигает состояние */
 void worm_midi_init(void);                              /* сброс состояния движка (worm_init) */
 void worm_select_mtrack(int k);                         /* выбрать MIDI-дорожку k (0..3): режимы секвенсора и MIDI-параметры -> W.p */
 pattern_t *worm_sel_pat(void);                          /* секвенция выбранной дорожки (звуковой или MIDI) */

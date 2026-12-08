@@ -4,13 +4,17 @@
 
 [Manual + firmware installer (RU/EN)](https://rawjungle.github.io/M-WORM/) / [Manual RU](https://rawjungle.github.io/M-WORM/MANUAL_RU.html) / [Manual EN](https://rawjungle.github.io/M-WORM/MANUAL_EN.html) / [Firmware Hub](https://thefirmwarehub.com/#fw-mworm)
 
-**Version 1.5.1** (7 December 2026) — maintenance release for the 1.5 interface: fixes the
-MIDI start/stop crash, routes external MIDI input by channel (M1–M4 stay output-only),
-recovers the USB host after late or overflowing devices, and removes the clicks when saving
-during playback and from the FM-DRUM / MD engines. Live Record now latches after the REC
-hold, tab switching is unified (hold + white key), and the copy/paste/clear hints wait for a
-held step. Sound, banks and presets stay compatible with 1.4 and 1.5; the firmware identity
-is still `FM-1_239300`.
+**Version 1.5.9** (8 December 2026) — stability and sound release on top of 1.5.1: fixes a
+batch of crash/data-loss bugs found by auditing the firmware, dense 128-step patterns on
+all tracks (MIDI included) now save in full, MIDI IN gets per-track channel routing
+(GLO → IN ROUTE, unique channels), the reverb is true stereo with a smoothly fading tail,
+the delay gains a fractional tap, stereo bounce and free TIME (HOME on the DELAY page
+toggles sync/free), wavetables get cubic morph/interpolation with DC removed from library
+cycles, automation holds 128 points with gliding transitions, LFO/FREE ENV depth is bipolar
+(−127…+127, default 0, WAVE defaults to TRI) with super-slow free speeds down to 0.005 Hz,
+swing no longer cuts retrigger rolls, and in synth mode the keyboard LEDs show the selected
+scale while off-scale keys stay silent. Sound, banks and presets stay compatible with 1.5.1;
+the firmware identity is still `FM-1_239300`.
 
 ---
 

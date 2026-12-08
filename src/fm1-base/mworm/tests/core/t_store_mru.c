@@ -1,5 +1,5 @@
 /* MRU-кэш банка: (1) пока играет секвенсор, флеш не трогается (стирания/запись), (2) prefetch(pend_pat) -> переключение без чтения флеша,
- * (3) все 3 ячейки грязные + play -> переключение отклоняется, паттерн и правки целы, после STOP всё записывается, (4) данные доезжают.
+ * (3) все ячейки грязные + play -> переключение отклоняется, паттерн и правки целы, после STOP всё записывается, (4) данные доезжают.
  * cc -O2 -std=c99 -w -ffp-contract=off -DPLAT_HOST -Iworm -Iworm/worm -I. tests/core/t_store_mru.c worm/worm_wt.c worm/worm_wt_data.c \
  *    worm/worm_wt_main.c worm/worm_synth.c worm/worm_params.c worm/worm_seq.c worm/worm_store.c worm/worm_midi.c div64.c -lm */
 #include <stdio.h>
@@ -27,15 +27,15 @@ int main(void){memset(nor,0xFF,sizeof nor);worm_init();
  int r0=reads;CK(worm_store_pat_switch(5)==0&&get()==45,"switch to prefetched pattern gives its data");
  printf("flash reads at the bar boundary (switch to prefetched): %d (want 0)\n",reads-r0);CK(reads==r0,"no flash reads at the boundary");
  CK(erases==e0&&writes==w0,"no flash writes while running");
- /* (3) три грязных ячейки при play: 4-й паттерн отклоняется */
- worm_store_pat_switch(0);put(60);worm_store_pat_switch(1);put(61);worm_store_pat_switch(2);put(62);   /* 0,1 грязные, 2 текущий */
- int rc=worm_store_pat_switch(3);int n=worm_store_mru_info(&d);
- printf("cache: %d slots, %d dirty; switch to 4th while playing -> %d\n",n,d,rc);
- CK(rc==-1&&W.slot==2&&get()==62,"all dirty + play: switch refused, current pattern and edits intact");
+ /* (3) все ячейки грязные при play: переход отклоняется */
+ worm_store_pat_switch(0);put(60);worm_store_pat_switch(1);put(61);   /* 0 грязная в кэше, 1 текущий с правкой 61: обе ячейки заняты */
+ int rc=worm_store_pat_switch(2);int n=worm_store_mru_info(&d);
+ printf("cache: %d slots, %d dirty; switch to 3rd while playing -> %d\n",n,d,rc);
+ CK(rc==-1&&W.slot==1&&get()==61,"all dirty + play: switch refused, current pattern and edits intact");
  CK(erases==e0&&writes==w0,"still no flash writes while running");
- W.run=0;CK(worm_store_pat_switch(3)==0&&get()==43,"after STOP the switch works (dirty records flushed on demand)");
+ W.run=0;CK(worm_store_pat_switch(2)==0&&get()==42,"after STOP the switch works (dirty records flushed on demand)");
  flushall();
  /* (4) всё доехало */
- worm_store_bank_load(0);int exp[6]={60,61,62,43,44,45};
+ worm_store_bank_load(0);int exp[6]={60,61,42,43,44,45};
  for(int s=0;s<6;s++){worm_store_pat_switch(s);CK(get()==exp[s],"data survives reload");}
  printf(ok?"STORE MRU OK\n":"STORE MRU FAIL\n");return !ok;}

@@ -325,7 +325,8 @@ int worm_param_is_track(int id)
 }void worm_preset_load(int16_t *p,int i){int16_t g[NP];uint8_t v[PRS_NVALS];memcpy(g,p,sizeof g);
  int user=!worm_prs_busy&&worm_store_preset_read(i,0,v);
  worm_patch_default(p);
- if(user){for(int k=0;k<PRS_NVALS;k++)p[PRS_IDS[k]]=(int8_t)v[k];}
+ if(user){for(int k=0;k<PRS_NVALS;k++){int id=PRS_IDS[k],x=(int8_t)v[k];   /* пресеты с компьютера/NOR могут быть битыми: кламп по pinfo, как в unpack */
+   if(x<worm_pinfo[id].mn)x=worm_pinfo[id].mn;if(x>worm_pinfo[id].mx)x=worm_pinfo[id].mx;p[id]=(int16_t)x;}}
  else{for(int k=0;k<8&&PRS[i].id[k]>=0;k++)if(PRS[i].id[k]==P_OA&&PRS[i].v[k]==ALGO_FM)worm_fm_defaults(p);
    for(int k=0;k<8&&PRS[i].id[k]>=0;k++)if(PRS[i].id[k]==P_OA&&worm_drum_algo(PRS[i].v[k])){int md=0;const int al=PRS[i].v[k];worm_drum_defaults(al,p);   /* модель ударного — из P_OW пресета */
     for(int q=0;q<8&&PRS[i].id[q]>=0;q++)if(PRS[i].id[q]==P_OW)md=PRS[i].v[q];worm_drum_model(al,p,md);}   /* слоты OSC у FM значат другое */
@@ -333,17 +334,33 @@ int worm_param_is_track(int id)
    p[id]=(int16_t)x;}}
  for(int k=P_GSC;k<NP;k++)p[k]=g[k];
  for(int k=P_XT;k<=P_CMX;k++)p[k]=g[k];}   /* общие FX (delay/reverb/chorus) пресет не трогает */
-int worm_preset_save_cur(int i){uint8_t v[PRS_NVALS];char nm[12];worm_trk_sync();   /* рабочая копия W.p -> W.tr[]: иначе пресет мог уйти без последних правок */
+int worm_preset_save_p(int i,const int16_t *p){uint8_t v[PRS_NVALS];char nm[12];   /* p — снимок звука дорожки (может быть не текущий) */
  const char *name=worm_store_preset_read(i,nm,0)?nm:PRS[i].n;
- const int16_t *p=W.tr[W.pat].p;
  for(int k=0;k<PRS_NVALS;k++)v[k]=(uint8_t)(int8_t)p[PRS_IDS[k]];
  return worm_store_preset_save(i,name,v);}
-void worm_fmt(int id,int v,char *o){const pinfo_t *pi=&worm_pinfo[id];
+int worm_preset_save_cur(int i){worm_trk_sync();   /* рабочая копия W.p -> W.tr[]: иначе пресет мог уйти без последних правок */
+ return worm_preset_save_p(i,W.tr[W.pat].p);}
+/* свободная скорость LFO (Гц) по значению SPEED 0..127: выше 15 — прежняя линейная шкала (старые патчи звучат как раньше),
+ * ниже 16 — экспонента вниз до 0.005 Гц (период 200 с): супермедленные свипы одним движением ручки. На стыке v=15 обе шкалы дают 2.45 Гц. */
+float worm_lfo_rate_free(int v){
+ if(v<0)v=0;if(v>127)v=127;
+ if(v<16)return .005f * expf(6.194f * (float)v * (1.f / 15.f));   /* 0.005 * 490^(v/15) */
+ return .1f + v * (1.f / 127.f) * 19.9f;
+}
+float worm_delay_free(int v){
+ if(v<5)v=5;if(v>127)v=127;
+ return .01f * expf(3.912f * (float)(v - 5) * (1.f / 122.f));   /* ln(50): 10 мс при 5 -> 500 мс при 127 */
+}
+void worm_fmt(int id,int v,char *o){if(id<0||id>=NPALL){o[0]='?';o[1]=0;return;}
+ if(id==P_XT){static const char *D[5]={"1/16","1/8","3/16","1/4","1/2"};   /* TIME: 0..4 — деления от темпа, >=5 — свободное время в мс */
+  if(v<5)strcpy(o,D[v<0?0:v]);else sprintf(o,"%dms",(int)(worm_delay_free(v)*1000.f+.5f));return;}
+ const pinfo_t *pi=&worm_pinfo[id];
  switch(pi->fmt){case F_PCT:sprintf(o,"%d%%",(v*100+63)/127);break;case F_SG:v-=64;/*fall*/case F_SGN:sprintf(o,"%+d",v);break;
- case F_LIST:if(v<pi->mn)v=pi->mn;if(v>pi->mx)v=pi->mx;strcpy(o,pi->list[v]);break;   /* защита от значений вне списка (старые проекты/PKS) */
- case F_FRT:{int m=(int)(exp2f((v-64)*(1.f/32.f))*100.f+.5f);sprintf(o,"x%d.%02d",m/100,m%100);break;}case F_NOTE:{static const char*N[]={"C-","C#","D-","D#","E-","F-","F#","G-","G#","A-","A#","B-"};sprintf(o,"%s%d",N[v%12],v/12);break;}
+ case F_LIST:{int n=pi->list==L_LD?15:pi->mx+1;   /* DEST: значение — индекс worm_dest_list (0..122), список — подписи LFO (15): кламп по длине списка */
+  if(v<0)v=0;if(v>=n)v=n-1;if(v<pi->mn)v=pi->mn;strcpy(o,pi->list[v]);break;}   /* защита от значений вне списка (старые проекты/PKS) */
+ case F_FRT:{int m=(int)(exp2f((v-64)*(1.f/32.f))*100.f+.5f);sprintf(o,"x%d.%02d",m/100,m%100);break;}case F_NOTE:{static const char*N[]={"C-","C#","D-","D#","E-","F-","F#","G-","G#","A-","A#","B-"};int nn=((v%12)+12)%12;sprintf(o,"%s%d",N[nn],v/12);break;}
  case F_HZ:{float f=20.f*expf(v*(6.9077553f/127.f));   /* как у синта: 20 Гц..20 кГц */if(f>=1000)sprintf(o,"%d.%dk",(int)(f/1000),(int)(f/100)%10);else sprintf(o,"%d",(int)f);break;}
- case F_LHZ:{int h=(int)((.1f+v/127.f*19.9f)*10);sprintf(o,"%d.%dHz",h/10,h%10);break;}
+ case F_LHZ:{const float r=worm_lfo_rate_free(v);if(r<1.f){int h=(int)(r*1000.f+.5f);sprintf(o,"%d.%03dHz",h/1000,h%1000);}else{int h=(int)(r*10.f+.5f);sprintf(o,"%d.%dHz",h/10,h%10);}break;}
  case F_CRT:{int h=(int)((v/20.f+.1f)*10);sprintf(o,"%d.%dHz",h/10,h%10);break;}
  case F_PGM:if(v<0)strcpy(o,"OFF");else sprintf(o,"%d",v+1);break;   /* PROG: 1..128 (шлётся 0..127) */
  case F_FM:{int k=worm_fm_of(id);if(k>=0)worm_fm_fmt(k,v,o);else sprintf(o,"%d",v);break;}

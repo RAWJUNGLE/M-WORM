@@ -38,6 +38,7 @@ const char *worm_lm_name(int id) {
     if (id < 0) return "---";
     char *b = nb[fl ^= 1]; const char *x = xname(id, b); if (x) return x;
     const int di = worm_dest_index(id); if (di > 0) return worm_dest_name(di, W.p[P_OA]);
+    if (id >= NPALL) return "---";   /* псевдо-параметры LM_* обрабатывает xname выше; всё остальное за NPALL — не pinfo */
     return worm_pinfo[id].name;
 }
 void worm_lm_defaults(lm_set_t *s) {

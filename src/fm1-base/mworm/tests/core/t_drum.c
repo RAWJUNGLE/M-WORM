@@ -13,7 +13,7 @@ static int ok=1;
 #define NF (44100*5)
 static float buf[NF];
 static void setp(int id,int v){W.tr[0].p[id]=(int16_t)v;if(W.pat==0)W.p[id]=(int16_t)v;}
-static void render(void){static int16_t o[512];for(int k=0;k<NF;k+=256){worm_render(o,256);for(int i=0;i<256;i++)buf[k+i]=o[2*i]/32768.f;}}
+static void render(void){static int16_t o[512];for(int k=0;k+256<=NF;k+=256){worm_render(o,256);for(int i=0;i<256;i++)buf[k+i]=o[2*i]/32768.f;}}   /* NF не кратен 256: последний неполный блок не пишем за buf */
 static void setup(int algo,int model){worm_init();W.bpm=120.f;W.run=0;worm_select_track(0);
  setp(P_OA,algo);worm_drum_defaults(algo,W.tr[0].p);worm_drum_model(algo,W.tr[0].p,model);worm_drum_defaults(algo,W.p);worm_drum_model(algo,W.p,model);
  setp(P_SDL,0);setp(P_SRV,0);setp(P_SCH,0);setp(P_ADS,0);}
