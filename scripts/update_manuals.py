@@ -239,14 +239,14 @@ def insert_in_section(html: str, sid: str, block: str, marker: str) -> str:
     return html[:close] + block + html[close:]
 
 
-def inline_images(html: str) -> str:
+def inline_images(html: str, ru: bool = False) -> str:
     def repl(m):
         tag = m.group(0)
         alt = re.search(r'alt="([^"]*)"', tag)
         if not alt:
             return tag
         name = alt.group(1)
-        candidates = [SHOTS / name, SHOTS / f"{name}.png"]
+        candidates = ([SHOTS / "ru" / f"{name}.png", SHOTS / "ru" / name] if ru else []) + [SHOTS / name, SHOTS / f"{name}.png"]
         src = next((p for p in candidates if p.is_file()), None)
         if src is None:
             raise SystemExit(f"missing screenshot for alt={name!r}")
@@ -337,7 +337,7 @@ def apply(path: Path, text: dict) -> None:
     if "<footer>" not in html:
         html = html.replace("</main>", f"<footer>{text['footer']}</footer></main>", 1)
 
-    html = inline_images(html)
+    html = inline_images(html, ru=path.name == "MANUAL_RU.html")
     path.write_text(html)
     print(f"{path}: {len(html)} bytes")
 
