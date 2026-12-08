@@ -169,7 +169,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
         <button type="button" id="mr-connect">Подключить</button>
         <button type="button" class="secondary" id="mr-shot">Скриншот</button>
       </div>
-      <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM с зеркалом (mirror).</p>
+      <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM %%VERSION%% (последнее обновление) — с зеркалом экрана.</p>
     </div>
   </main>
 </div>
@@ -198,7 +198,7 @@ var STR = {
     "mr-connect": "Подключить", "mr-shot": "Скриншот", "mr-on": "Подключено",
     "mr-ing": "Подключаю…", "mr-none": "Нет FM-1", "mr-denied": "Разрешите MIDI",
     "mr-nomidi": "Нет Web MIDI", "mr-noreply": "Нет ответа",
-    "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM с зеркалом (mirror).",
+    "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM " + VERSION + " (последнее обновление) — с зеркалом экрана.",
     "f-title": "Прошивка M-WORM " + VERSION,
     "f-intro": "Подключите FM-1 по USB (нужен кабель для данных) и нажмите «Установить». Работает в Chrome или Edge; браузер один раз спросит разрешение на MIDI — разрешите его.",
     "f-direct": "Кабель подключайте напрямую к компьютеру, без хабов и адаптеров.",
@@ -234,7 +234,7 @@ var STR = {
     "mr-connect": "Connect", "mr-shot": "Screenshot", "mr-on": "Connected",
     "mr-ing": "Connecting…", "mr-none": "No FM-1", "mr-denied": "Allow MIDI",
     "mr-nomidi": "No Web MIDI", "mr-noreply": "No reply",
-    "mr-note": "The FM-1 screen in real time. Needs M-WORM firmware with screen mirroring (mirror).",
+    "mr-note": "The FM-1 screen in real time. Needs M-WORM " + VERSION + " (the latest update) with screen mirroring.",
     "f-title": "Install M-WORM " + VERSION,
     "f-intro": "Connect the FM-1 by USB (a data cable) and press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.",
     "f-direct": "Connect the USB cable directly to the computer, without hubs or adapters.",
