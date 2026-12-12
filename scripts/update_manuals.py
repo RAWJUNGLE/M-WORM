@@ -26,11 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SHOTS = ROOT / "screenshots"
 
-CSS_EXTRA = (
-    ".ver{display:inline-block;margin-top:18px;font:15px 'VT323',ui-monospace,monospace;"
-    "letter-spacing:.12em;text-transform:uppercase;background:var(--acc);color:#fff;"
-    "padding:3px 12px;border-radius:4px}\n"
-)
+CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\n"
 
 RU = {
     "title": "M-WORM — руководство пользователя 1.6",
@@ -271,6 +267,10 @@ def apply(path: Path, text: dict) -> None:
     # IN ROUTE: канал строки меняет K4, не SELECT (формулировка в уже опубликованном HTML).
     html = html.replace("SELECT листает каналы", "ручка K4 листает каналы", 1)
     html = html.replace("SELECT cycles channels", "the K4 knob cycles channels", 1)
+
+    # Version badge: plain bold black text (was white VT323 on the accent background — pale).
+    html = html.replace(".ver{display:inline-block;margin-top:18px;font:15px 'VT323',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;background:var(--acc);color:#fff;padding:3px 12px;border-radius:4px}",
+                        ".ver{margin-top:18px;font-weight:700;color:#000}", 1)
 
     # Footer.
     html = re.sub(r"<footer>.*?</footer>", f"<footer>{text['footer']}</footer>", html, count=1)
