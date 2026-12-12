@@ -33,10 +33,10 @@ CSS_EXTRA = (
 )
 
 RU = {
-    "title": "M-WORM — руководство пользователя 1.5.11",
+    "title": "M-WORM — руководство пользователя 1.6",
     "hero_old": "Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
     "hero_new": "Руководство пользователя грувбокса на базе M-VAVE FM-1: шесть дорожек, синтез, секвенсор, эффекты, MIDI и USB.",
-    "ver": "Версия 1.5.11 · 9 декабря 2026",
+    "ver": "Версия 1.6 · 13 декабря 2026",
     "nav_old": '<a href="#cheat">Шпаргалка</a>',
     "nav_new": '<a href="#cheat">Шпаргалка</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div></div>',
@@ -60,7 +60,9 @@ RU = {
     "seq_add": """<p><b>EUCLID пишет рисунок в шаги.</b> Вращение <b>E.HITS</b>, <b>E.OFS</b> или <b>E.LIMIT</b> сразу перезаписывает шаги дорожки по алгоритму Бьорклунда. Рисунок виден и правится в <b>STEP SEQ</b> (NOTE TRIG), а не применяется невидимо при воспроизведении. Длина рисунка — число страниц × 16 (до 128 шагов), поэтому EUCLID растягивается на всю секвенцию. <b>E.MUTE</b> глушит дорожку, пока EUCLID включён; при выходе рисунок остаётся в шагах.</p>
 <p><b>Копирование паттерна.</b> В списке паттернов (<kbd>EDIT</kbd>) зажмите паттерн и нажмите <kbd>OP6</kbd> — копировать, <kbd>PIT</kbd> — вставить, <kbd>GLO2</kbd> — очистить. Вставка кладёт в выбранный слот весь паттерн: все дорожки, звук и FX.</p>
 """,
-    "glo_add159": """<p><b>IN ROUTE</b> (вкладка 8): свой входной канал каждому треку T1–T6 — OFF или 1–16, повторы запрещены. Белая клавиша выбирает трек, SELECT листает каналы, <b>OCT+</b> применяет, <b>OCT−</b> отменяет. По умолчанию <code>T1 = CH1 … T6 = CH6</code>; работает в режиме BY CHANNEL.</p>
+    "glo_add159": """<p><b>IN ROUTE</b> (вкладка 8): свой входной канал каждому треку T1–T6 — OFF или 1–16, повторы запрещены. Белая клавиша выбирает трек, ручка K4 листает каналы, <b>OCT+</b> применяет, <b>OCT−</b> отменяет. По умолчанию <code>T1 = CH1 … T6 = CH6</code>; работает в режиме BY CHANNEL.</p>
+""",
+    "comb_add16": """<p><b>COMB</b> (только прошивка <code>m-worm.fwsc</code>, без зеркала): гребёнчатый фильтр. <b>CUTOFF</b> задаёт период гребёнки (высоту тона, от ~344 Гц), <b>RESO</b> — обратную связь и звон; огибающая фильтра ведёт высоту так же, как частоту у LP/HP/BP. В зеркальной прошивке <code>m-worm_MRR.fwsc</code> типа COMB нет — там OFF/LP/HP/BP.</p>
 """,
     "lfo_add159": """<p><b>DEPTH биполярная</b> (−127…+127): центр 0 — модуляции нет, влево — инверсия; по умолчанию 0, волна по умолчанию TRI. В свободном режиме SPEED внизу шкалы уходит экспонентой до 0.005 Гц (период 200 с) — супермедленные свипы.</p>
 """,
@@ -79,14 +81,14 @@ RU = {
 </ul>
 <p><b>Нюансы.</b> Ведомые настройки не удаляются — просто игнорируются, пока линк включён; ведущие (E0, E1, F1) работают как обычно. FREE ENV (E4) линки не затрагивают. Состояние хранится в записи паттерна и переживает SAVE/перезагрузку; в старых банках без линков всё выключено. Экран доступен только на обычных звуковых дорожках: на ударных (FM-DRUM / MD) и MIDI-дорожках кнопка ENV неактивна.</p>
 """,
-    "footer": "M-WORM 1.5.11 · 9 декабря 2026 · руководство пользователя",
+    "footer": "M-WORM 1.6 · 13 декабря 2026 · руководство пользователя",
 }
 
 EN = {
-    "title": "M-WORM — User Manual 1.5.11",
+    "title": "M-WORM — User Manual 1.6",
     "hero_old": "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
     "hero_new": "User manual for the M-VAVE FM-1 groovebox: six tracks, synthesis, sequencer, effects, MIDI and USB.",
-    "ver": "Version 1.5.11 · 9 December 2026",
+    "ver": "Version 1.6 · 13 December 2026",
     "nav_old": '<a href="#cheat">Shortcuts</a>',
     "nav_new": '<a href="#cheat">Shortcuts</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>YES / NO</span></div></div>',
@@ -110,7 +112,9 @@ EN = {
     "seq_add": """<p><b>EUCLID writes into the steps.</b> Turning <b>E.HITS</b>, <b>E.OFS</b> or <b>E.LIMIT</b> immediately rewrites the track's steps with the Bjorklund figure. The figure is visible and editable in <b>STEP SEQ</b> (NOTE TRIG) instead of being applied invisibly during playback. Its length is pages × 16 (up to 128 steps), so EUCLID stretches across the whole sequence. <b>E.MUTE</b> gates the track while EUCLID is on; the figure stays in the steps when you leave EUCLID.</p>
 <p><b>Copying a pattern.</b> In the pattern list (<kbd>EDIT</kbd>) hold a pattern and press <kbd>OP6</kbd> to copy, <kbd>PIT</kbd> to paste, <kbd>GLO2</kbd> to clear. Pasting puts the whole pattern into the selected slot: all tracks, sound and FX.</p>
 """,
-    "glo_add159": """<p><b>IN ROUTE</b> (tab 8): each of T1–T6 gets its own input channel — OFF or 1–16, no repeats. A white key selects the track, SELECT cycles channels, <b>OCT+</b> applies, <b>OCT−</b> cancels. Defaults to <code>T1 = CH1 … T6 = CH6</code>; BY CHANNEL mode only.</p>
+    "glo_add159": """<p><b>IN ROUTE</b> (tab 8): each of T1–T6 gets its own input channel — OFF or 1–16, no repeats. A white key selects the track, the K4 knob cycles channels, <b>OCT+</b> applies, <b>OCT−</b> cancels. Defaults to <code>T1 = CH1 … T6 = CH6</code>; BY CHANNEL mode only.</p>
+""",
+    "comb_add16": """<p><b>COMB</b> (only in the <code>m-worm.fwsc</code> package, no screen mirror): a comb filter. <b>CUTOFF</b> sets the comb period (pitch, from ~344 Hz up), <b>RESO</b> sets the feedback ring; the filter envelope sweeps the pitch just like it sweeps cutoff on LP/HP/BP. The mirror package <code>m-worm_MRR.fwsc</code> has no COMB type — OFF/LP/HP/BP only.</p>
 """,
     "lfo_add159": """<p><b>DEPTH is bipolar</b> (−127…+127): center 0 = no modulation, left = inverted; defaults to 0, WAVE defaults to TRI. In free mode the bottom of SPEED is exponential down to 0.005 Hz (200 s period) for super-slow sweeps.</p>
 """,
@@ -129,7 +133,7 @@ EN = {
 </ul>
 <p><b>Notes.</b> Follower settings are not erased — they are simply ignored while the link is on; the leaders (E0, E1, F1) keep working as usual. FREE ENV (E4) is unaffected. The state lives in the pattern record and survives SAVE/reboot; banks saved before links have them all off. The screen is available on regular audio tracks only: on FM-DRUM / MD and MIDI tracks the ENV button is inactive.</p>
 """,
-    "footer": "M-WORM 1.5.11 · 9 December 2026 · user manual",
+    "footer": "M-WORM 1.6 · 13 December 2026 · user manual",
 }
 
 # Section id -> (text block, marker used to detect an earlier run)
@@ -150,6 +154,7 @@ ADDITIONS = [
     ("fx", "fx_add159", "data-added=\"delay-free159\""),
     ("env", "env_add1510", "data-added=\"link-screen\""),
     ("glo", "sync_add", "data-added=\"midi-sync\""),
+    ("flt", "comb_add16", "data-added=\"comb16\""),
 ]
 
 
@@ -257,6 +262,10 @@ def apply(path: Path, text: dict) -> None:
         html = html.replace('работает в режиме BY CHANNEL.</p>', 'работает в режиме BY CHANNEL.</p><p><b>LANG</b> (вкладка 9): язык интерфейса — ENGLISH (по умолчанию) / RUSSIAN; выбор SELECT, применение OCT+, запоминается.</p>', 1)
     if 'LANG</b> (tab 9)' not in html:
         html = html.replace('BY CHANNEL mode only.</p>', 'BY CHANNEL mode only.</p><p><b>LANG</b> (tab 9): UI language — ENGLISH (default) / RUSSIAN; SELECT picks, OCT+ applies, remembered.</p>', 1)
+
+    # IN ROUTE: канал строки меняет K4, не SELECT (формулировка в уже опубликованном HTML).
+    html = html.replace("SELECT листает каналы", "ручка K4 листает каналы", 1)
+    html = html.replace("SELECT cycles channels", "the K4 knob cycles channels", 1)
 
     # Footer.
     html = re.sub(r"<footer>.*?</footer>", f"<footer>{text['footer']}</footer>", html, count=1)

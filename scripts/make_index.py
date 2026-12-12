@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "fm1-base" / "web"
 
 PRODUCT = "FM-1_239300"
-VERSION = "1.5.11"
+VERSION = "1.6"
 
 
 def strip_module(src):
@@ -169,7 +169,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
         <button type="button" id="mr-connect">Подключить</button>
         <button type="button" class="secondary" id="mr-shot">Скриншот</button>
       </div>
-      <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM %%VERSION%% (последнее обновление) — с зеркалом экрана.</p>
+      <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM %%VERSION%% файлом m-worm_MRR.fwsc — с зеркалом экрана (вшитая сюда прошивка — m-worm.fwsc, без зеркала, но с COMB-фильтром).</p>
     </div>
   </main>
 </div>
@@ -198,7 +198,7 @@ var STR = {
     "mr-connect": "Подключить", "mr-shot": "Скриншот", "mr-on": "Подключено",
     "mr-ing": "Подключаю…", "mr-none": "Нет FM-1", "mr-denied": "Разрешите MIDI",
     "mr-nomidi": "Нет Web MIDI", "mr-noreply": "Нет ответа",
-    "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM " + VERSION + " (последнее обновление) — с зеркалом экрана.",
+    "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM " + VERSION + " файлом m-worm_MRR.fwsc — с зеркалом экрана (вшитая сюда — m-worm.fwsc, без зеркала, но с COMB-фильтром).",
     "f-title": "Прошивка M-WORM " + VERSION,
     "f-intro": "Подключите FM-1 по USB (нужен кабель для данных) и нажмите «Установить». Работает в Chrome или Edge; браузер один раз спросит разрешение на MIDI — разрешите его.",
     "f-direct": "Кабель подключайте напрямую к компьютеру, без хабов и адаптеров.",
@@ -209,7 +209,7 @@ var STR = {
     confirmh: "Установить M-WORM " + VERSION + "?",
     confirmt: "Прошивка в FM-1 будет заменена. Сохранённые паттерны и пресеты могут быть потеряны — сначала сохраните важное. Не отключайте кабель, пока страница не напишет «Готово».",
     confirmno: "Отмена", confirmgo: "Установить",
-    "f-pkg": PRODUCT + " · прошивка " + VERSION + " уже в этой странице — скачивать файл не нужно",
+    "f-pkg": PRODUCT + " · прошивка " + VERSION + " (m-worm.fwsc, с COMB-фильтром) уже в этой странице — скачивать файл не нужно; версия с зеркалом экрана — отдельный файл m-worm_MRR.fwsc",
     start: "Запуск обновления…", verify: "Проверка", loader: "Загрузчик устройства…",
     write: "Запись прошивки", reboot: "Перезапуск", done: "Готово. FM-1 перезапущен с прошивкой " + PRODUCT + ".",
     notfound: "FM-1 не найден. Проверьте кабель (нужен кабель для данных), закройте другие приложения и вкладки, которые используют MIDI, и нажмите «Установить» ещё раз.",
@@ -234,7 +234,7 @@ var STR = {
     "mr-connect": "Connect", "mr-shot": "Screenshot", "mr-on": "Connected",
     "mr-ing": "Connecting…", "mr-none": "No FM-1", "mr-denied": "Allow MIDI",
     "mr-nomidi": "No Web MIDI", "mr-noreply": "No reply",
-    "mr-note": "The FM-1 screen in real time. Needs M-WORM " + VERSION + " (the latest update) with screen mirroring.",
+    "mr-note": "The FM-1 screen in real time. Needs M-WORM " + VERSION + " as the m-worm_MRR.fwsc package (screen-mirror build; the package embedded here is m-worm.fwsc — no mirror, but with the COMB filter).",
     "f-title": "Install M-WORM " + VERSION,
     "f-intro": "Connect the FM-1 by USB (a data cable) and press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.",
     "f-direct": "Connect the USB cable directly to the computer, without hubs or adapters.",
@@ -245,7 +245,7 @@ var STR = {
     confirmh: "Install M-WORM " + VERSION + "?",
     confirmt: "The firmware in the FM-1 will be replaced. Saved patterns and presets may be lost - save anything important first. Do not unplug the cable until the page says Done.",
     confirmno: "Cancel", confirmgo: "Install",
-    "f-pkg": PRODUCT + " - firmware " + VERSION + " is embedded in this page, no file to download",
+    "f-pkg": PRODUCT + " - firmware " + VERSION + " (m-worm.fwsc, with COMB filter) is embedded in this page, no file to download; the screen-mirror build is a separate file, m-worm_MRR.fwsc",
     start: "Starting the update…", verify: "Verifying", loader: "Device loader…",
     write: "Writing firmware", reboot: "Restarting",
     done: "Done. The FM-1 has restarted with firmware " + PRODUCT + ".",
@@ -676,7 +676,7 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "8ccc192acae006d488d7b52676d5cc1190a9100d48038a8d3fba7ce6c22ec9cf":
+    if sha != "8c2ff8d2f7f355add386581412f99f767d0bc0e2c8965e01cb9954a5ecfdcc64":
         print(f"warning: {pkg_path} sha256 is {sha}, expected the embedded release package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))

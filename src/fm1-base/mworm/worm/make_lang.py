@@ -78,7 +78,7 @@ TR = {
     "LIM": "ЛИМ", "LOOKING FOR DEVICE": "ИЩУ УСТРОЙСТВО", "LOST": "ПОТЕРЯНО",
     "MANUAL PATTERN CHANGE WAITS": "ЖДИТЕ КОНЦА ПАТТЕРНА", "MASS STORAGE": "USB ДИСК",
     "MAX": "МАКС", "MIDI FOUND": "MIDI НАЙДЕН", "MIDI IN (SELECT)": "MIDI ВХОД (SELECT)",
-    "MIDI IN ROUTE (SELECT = CH)": "МАРШРУТ MIDI ВХОДА", "MIDI MIXER": "MIDI МИКШЕР",
+    "MIDI IN ROUTE (K4 = CH)": "МАРШРУТ MIDI ВХОДА", "K4 = CHANNEL": "K4 = КАНАЛ", "MIDI MIXER": "MIDI МИКШЕР",
     "MIDI OUT": "MIDI ВЫХОД", "MISS": "ПРОПУСК", "MUTED": "ЗАГЛУШЕНО",
     "MUTED WHEN USB": "ГЛУШИТЬ ПРИ USB", "MUTED: OFF WHILE A": "ТИХО ПРИ ПОДКЛЮЧЕНИИ",
 "USB AUDIO UNAFFECTED": "USB АУДИО НЕ ЗАТРОНУТО",

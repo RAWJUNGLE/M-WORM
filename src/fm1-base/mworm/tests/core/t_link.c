@@ -42,12 +42,12 @@ int main(void)
     memset(&v, 0, sizeof v); v.trk = 0;
     for (int i = 0; i < 256; i++) x[i] = i == 0 ? 1.f : 0.f;
     W.tr[0].lnk = 0;
-    flt_run(&v, tp, 0, 1, x, 256, ev, vl, dr, 1);
+    flt_run(&v, tp, 0, 1, x, 256, ev, vl, dr, 1, 0);
     double e_un = 0; for (int i = 0; i < 256; i++) e_un += fabs((double)x[i]);
     memset(&v, 0, sizeof v); v.trk = 0;
     for (int i = 0; i < 256; i++) x[i] = i == 0 ? 1.f : 0.f;
     W.tr[0].lnk = LNK_FLT;
-    flt_run(&v, tp, 0, 1, x, 256, ev, vl, dr, 1);
+    flt_run(&v, tp, 0, 1, x, 256, ev, vl, dr, 1, 0);
     double e_li = 0; for (int i = 0; i < 256; i++) e_li += fabs((double)x[i]);
     printf("flt energy unlinked=%.3f linked=%.3f\n", e_un, e_li);
     CK(e_li > e_un * 1.5, "FLT: F2 follows F1 (open) when linked");

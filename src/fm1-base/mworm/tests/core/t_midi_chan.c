@@ -135,6 +135,27 @@ int main(void)
     CK(worm_midi_in_map[0] == 6 && worm_midi_in_map[5] == 1, "route survives project reload");
     { static const uint8_t m[6] = {1,2,3,4,5,6}; memcpy(worm_midi_in_map, m, 6); }
 
+    /* смена канала из VOICES: RETRIG-подменю не переезжает — возврат на NOTE TRIG по умолчанию */
+    W.mid = 0; worm_select_track(0); U.chan = 0;
+    to(S_NOTE); U.tc = 1; U.tab = 0;
+    worm_ui_button(3, 1); worm_ui_button(3, 0); CK(U.scr == S_VOX, "SEL opens TRACKS");
+    worm_ui_key(2, 1);   /* клавиша с ролью T2 (krole(2)=1; клавиша 1 — OP1) */
+    CK(W.pat == 1 && U.chan == 1, "T2 selected in TRACKS");
+    CK(U.scr == S_VOX && U.tc == 0, "channel switch clears the RETRIG window");
+    worm_ui_key(2, 0);
+    worm_ui_button(3, 1); worm_ui_button(3, 0);
+    CK(U.scr == S_NOTE && U.tab == 0 && U.tc == 0, "back from TRACKS lands on default NOTE TRIG");
+
+    /* IN ROUTE: канал строки меняет K4 (enc id=5); SELECT (id=0) не действует */
+    { static const uint8_t m0[6] = {1,2,3,4,5,6}; memcpy(worm_midi_in_map, m0, 6); }
+    to(S_SET); U.tab = 7; U.confirm = 0; route_row = 0;
+    worm_ui_enc(0, 1); CK(U.confirm == 0, "IN ROUTE: SELECT does not open edit");
+    worm_ui_enc(5, 1); CK(U.confirm == 11 && route_pend[0] == 7, "IN ROUTE: K4 steps channel (1 -> 7, 2..6 busy)");
+    worm_ui_key(2, 1); worm_ui_key(2, 0); CK(route_row == 1, "IN ROUTE: white key picks row T2");
+    worm_ui_enc(5, 1); CK(route_pend[1] == 8, "IN ROUTE: K4 edits row T2 (2 -> 8, 3..7 busy)");
+    btn(1); CK(!U.confirm && worm_midi_in_map[0] == 7 && worm_midi_in_map[1] == 8, "IN ROUTE: OCT+ applies K4 edits");
+    { static const uint8_t m0[6] = {1,2,3,4,5,6}; memcpy(worm_midi_in_map, m0, 6); worm_store_proj_save(); }
+
     printf(ok ? "MIDI CHAN OK\n" : "MIDI CHAN FAIL\n");
     return !ok;
 }

@@ -39,6 +39,13 @@ int main(void)
     worm_ui_key(8, 1);
     CK(U.lv[8] == 61, "chromatic: any key plays");
     worm_ui_key(8, 0);
+    /* в GLO (SETTINGS) гамма на клавишах не подсвечивается */
+    W.p[P_GSC] = 1; W.p[P_GRT] = 0; U.scr = S_SET; U.rec = 0; U.hold_op = 0; U.hb = 0; U.oct = 0;
+    worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
+    CK(!(K & (1u << 7)) && !(K & (1u << 9)), "LED: no scale highlight in GLO");
+    U.scr = S_NOTE;
+    worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
+    CK(K & (1u << 7), "LED: scale highlight back on NOTE TRIG");
     printf(ok ? "SCALE KEYS OK\n" : "SCALE KEYS FAIL\n");
     return !ok;
 }

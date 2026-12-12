@@ -21,6 +21,12 @@
 #else
 #define WORM_POOL __attribute__((section(".pool")))
 #endif
+/* Сборка с зеркалом экрана (fm1.toml mirror=true / FM1B_MIRROR=1) пул почти исчерпывает,
+ * поэтому COMB-фильтр в ней отключён: кольца гребёнок живут в пуле и влезают только без зеркала. */
+#ifndef FM1B_MIRROR
+#define FM1B_MIRROR 0
+#endif
+#define WORM_COMB (!FM1B_MIRROR)
 
 /* ---- длина ноты (LEN) и микротайминг ----
  * LEN хранится ИНДЕКСОМ 0..NLEN-1 в таблице длин (в шагах дорожки): 0.063 0.125 0.25 0.375 0.5 0.625 0.75 0.875, затем 1..128 шагов (подписи 1/16, 1/8, 1/4, 1/2 = 1, 2, 4, 8 шагов)
@@ -52,8 +58,8 @@ int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 м
  X(RSZ,"SIZE",0,127,50,F_NUM,0) X(RDC,"DECAY",0,127,50,F_NUM,0) X(RDM,"DAMP",0,127,40,F_NUM,0) X(RMX,"MIX",0,127,127,F_NUM,0) \
  X(CRT,"RATE",0,127,16,F_CRT,0) X(CDP,"DEPTH",0,127,50,F_NUM,0) X(CDL,"DELAY",0,127,40,F_NUM,0) X(CMX,"MIX",0,127,127,F_NUM,0) \
  X(TRN,"TRANS",0,127,0,F_NUM,0) \
- X(F1C,"CUTOFF",0,127,127,F_HZ,0) X(F1R,"RESO",0,127,0,F_NUM,0) X(F1T,"TYPE",0,3,0,F_LIST,L_FT) X(F1E,"ENV",0,127,96,F_SG,0) \
- X(F2C,"CUTOFF",0,127,127,F_HZ,0) X(F2R,"RESO",0,127,0,F_NUM,0) X(F2T,"TYPE",0,3,0,F_LIST,L_FT) X(F2E,"ENV",0,127,64,F_SG,0) \
+ X(F1C,"CUTOFF",0,127,127,F_HZ,0) X(F1R,"RESO",0,127,0,F_NUM,0) X(F1T,"TYPE",0,(WORM_COMB?4:3),0,F_LIST,L_FT) X(F1E,"ENV",0,127,96,F_SG,0) \
+ X(F2C,"CUTOFF",0,127,127,F_HZ,0) X(F2R,"RESO",0,127,0,F_NUM,0) X(F2T,"TYPE",0,(WORM_COMB?4:3),0,F_LIST,L_FT) X(F2E,"ENV",0,127,64,F_SG,0) \
  X(F1W,"D/WET",0,127,127,F_PCT,0) X(F2W,"D/WET",0,127,127,F_PCT,0) \
  X(L0D,"DEST",0,127,0,F_LIST,L_LD) X(L0S,"SPEED",0,127,20,F_LHZ,0) X(L0P,"DEPTH",-127,127,0,F_NUM,0) X(L0W,"WAVE",0,7,0,F_LIST,L_LW) X(L0M,"MODE",0,3,0,F_LIST,L_LM) X(L0Y,"SYNC",0,1,0,F_LIST,L_LY) X(L0Q,"SLOPE",0,127,64,F_NUM,0) X(L0R,"SMOOTH",0,127,0,F_NUM,0) X(L0T,"SHIFT",0,127,64,F_SG,0) \
  X(L1D,"DEST",0,127,0,F_LIST,L_LD) X(L1S,"SPEED",0,127,20,F_LHZ,0) X(L1P,"DEPTH",-127,127,0,F_NUM,0) X(L1W,"WAVE",0,7,0,F_LIST,L_LW) X(L1M,"MODE",0,3,0,F_LIST,L_LM) X(L1Y,"SYNC",0,1,0,F_LIST,L_LY) X(L1Q,"SLOPE",0,127,64,F_NUM,0) X(L1R,"SMOOTH",0,127,0,F_NUM,0) X(L1T,"SHIFT",0,127,64,F_SG,0) \

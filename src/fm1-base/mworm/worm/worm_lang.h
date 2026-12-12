@@ -204,6 +204,7 @@ static const char *const LANG_EN[]={
 "IN ROUTE",
 "INDEX",
 "K3: ORDER",
+"K4 = CHANNEL",
 "KEY 16: CLEAR SLOT",
 "KEYS 1-6: SELECT SLOT",
 "KEYS: PICK LFO",
@@ -235,7 +236,7 @@ static const char *const LANG_EN[]={
 "MICROTIMING",
 "MIDI FOUND",
 "MIDI IN (SELECT)",
-"MIDI IN ROUTE (SELECT = CH)",
+"MIDI IN ROUTE (K4 = CH)",
 "MIDI MIXER",
 "MIDI OUT",
 "MIDI PAN",
@@ -688,6 +689,7 @@ static const char *const LANG_RU[]={
 "\x8c" "\x80" "\x90" "\x98" "\x90" "\x93" "\x92" " " "\x82" "\x95" "\x8e" "\x84" "\x80",
 "\x88" "\x8d" "\x84" "\x85" "\x8a" "\x91",
 "K3: " "\x8f" "\x8e" "\x90" "\x9f" "\x84" "\x8e" "\x8a",
+"K4 = " "\x8a" "\x80" "\x8d" "\x80" "\x8b",
 "\x8a" "\x8b" "\x80" "\x82" "\x88" "\x98" "\x80" " 16: " "\x8e" "\x97" "\x88" "\x91" "\x92" "\x88" "\x92" "\x9c" " " "\x91" "\x8b" "\x8e" "\x92",
 "\x8a" "\x8b" "\x80" "\x82" "\x88" "\x98" "\x88" " 1-6: " "\x82" "\x9b" "\x81" "\x90" "\x80" "\x92" "\x9c" " " "\x91" "\x8b" "\x8e" "\x92",
 "\x8a" "\x8b" "\x80" "\x82" "\x88" "\x98" "\x88" ": " "\x82" "\x9b" "\x81" "\x90" "\x80" "\x92" "\x9c" " LFO",
@@ -968,7 +970,7 @@ static const char *const LANG_RU[]={
 "\x84" "\x80",
 "\x8c" "\x88" "\x8a" "\x90" "\x8e",
 };
-#define LANG_N 482
+#define LANG_N 483
 static const char *const TOK_EN[]={
 "WAVETABLE",
 "PATTERN",

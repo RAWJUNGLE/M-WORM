@@ -18,6 +18,8 @@ src/*.zip
 *.dis
 *.bin
 *.fwsc
+!m-worm.fwsc
+!m-worm_MRR.fwsc
 src/fm1-base/**/build/*
 !src/fm1-base/mworm/build/
 !src/fm1-base/mworm/build/m-worm.fwsc

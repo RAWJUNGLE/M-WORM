@@ -27,4 +27,11 @@ int main(void){char b[16];
  xt_toggle(); CK(W.p[P_XT]==1,"HOME: free -> back to 1/8");
  wt(P_XT,90); xt_toggle(); CK(W.p[P_XT]<5,"free 90 -> sync");
  xt_toggle(); CK(W.p[P_XT]==90,"free value remembered after round trip");
+ /* ручка DELAY TIME не пересекает границу режимов; HOME (кнопка 8) режимы переключает */
+ to(S_FX); U.tab=0;
+ wt(P_XT,4); enc_rate_reset(0); knob(0,1); CK(W.p[P_XT]==4,"knob at sync endstop (1/2) stays sync");
+ enc_rate_reset(0); knob(0,-1); CK(W.p[P_XT]==3,"knob steps sync divisions");
+ worm_ui_button(8,1); worm_ui_button(8,0); CK(W.p[P_XT]>=5,"HOME button: sync -> free");
+ wt(P_XT,5); enc_rate_reset(0); knob(0,-1); CK(W.p[P_XT]==5,"knob at free endstop (10ms) stays free");
+ worm_ui_button(8,1); worm_ui_button(8,0); CK(W.p[P_XT]<5,"HOME button: free -> sync");
  printf(ok?"DELAY FREE OK\n":"DELAY FREE FAIL\n");return !ok;}

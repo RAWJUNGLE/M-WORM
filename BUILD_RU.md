@@ -28,12 +28,14 @@ python3 tools/build.py mworm --host
 
 # регрессии ядра
 cd ../..
-./scripts/run_core_tests.sh        # 29 PASS / 0 FAIL / 3 SKIP
+./scripts/run_core_tests.sh        # 56 PASS / 0 FAIL / 2 SKIP
 ```
 
 Флаг `-ffp-contract=off` в тестах обязателен — без него компилятор сворачивает умножение со сложением и PCM-эталон расходится.
 
 ## 4. Сборка пакета для устройства
+
+Обе версии сразу (из корня репозитория): `./scripts/build_fw.sh` — собирает `m-worm.fwsc` (без зеркала, с COMB) и `m-worm_MRR.fwsc` (зеркало, без COMB). Один пакет:
 
 ```sh
 cd src/fm1-base
@@ -46,7 +48,7 @@ python3 tools/build.py mworm
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Контрольные числа сборки: образ `574768 B`, RAM `.data+.bss` `97940 / 98304`, pool `333816 / 344064`. Приложенный пакет — сборка, проверенная на устройстве: SHA256 `e24514bccfcd66e831cd294da2b17e809b38ee68619ab2722f39aff20ca0f636`.
+Контрольные числа (m-worm.fwsc, COMB, без зеркала): образ `578488 B`, RAM `.data+.bss` `98100 / 98304`, pool `340072 / 344064`. Зеркальный пакет (m-worm_MRR.fwsc, без COMB): образ `580040 B`, RAM `98132 / 98304`, pool `343624 / 344064`. Обе сборки проверены на устройстве; SHA256 (m-worm.fwsc) `8c2ff8d2f7f355add386581412f99f767d0bc0e2c8965e01cb9954a5ecfdcc64`, SHA256 (m-worm_MRR.fwsc) `12d53cdab4b158ca08c220b08a280441b4bce439952b81f35f4b21385b15de25`.
 
 ## 5. Прошивка
 

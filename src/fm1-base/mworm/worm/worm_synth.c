@@ -391,6 +391,24 @@ static void gen_fm4(float *o, int n, uint32_t *ph, float *fbp, const fm4_t *c, f
  for (int op = 0; op < 4; op++) ph[op] = p[op];
  *fbp = fb;
 }
+#if WORM_COMB
+#define COMB_N 128   /* период гребёнки 2..128 сэмплов: CUTOFF ниже ~344 Гц зажимается в длину линии */
+static WORM_POOL float comb_buf[NVOICE][2][COMB_N], comb_tail[NVOICE][2];   /* кольца и пик выхода за блок (ring-check) */
+static WORM_POOL int comb_w[NVOICE][2];
+static WORM_POOL uint8_t comb_on[NVOICE][2];   /* кольцо уже обнулено под текущий заход в COMB */
+/* feedback comb: y = in + g·y[n-D]; out = dry·cd + y·cw (как SVF: cd/cw уже с gain каскада). Возвращает пик |y| за блок. */
+static float comb_stage(float *x, int n, float *buf, int *wp, float g, int D, float cd, float cw, float dr) {
+ float tail = 0.f; int w = *wp;
+ for (int i = 0; i < n; i++) { float xi = x[i]; float in = dr > 0.f ? sclip(xi * (1.f + dr)) : xi;
+  float y = in + g * buf[(w - D) & (COMB_N - 1)];
+  if (!(fabsf(y) < 16.f)) { for (int j = 0; j < COMB_N; j++) buf[j] = 0.f; y = in; }   /* blow-up guard со сбросом кольца */
+  buf[w & (COMB_N - 1)] = y; w++;
+  float ay = y < 0.f ? -y : y; if (ay > tail) tail = ay;
+  x[i] = xi * cd + y * cw; }
+ *wp = w & (COMB_N - 1);
+ return tail;
+}
+#endif
 /* TPT state-variable filter; ty 1 LP, 2 HP, 3 BP. out = dry*cd + filtered*cw (cd/cw already carry the stage volume) */
 static void svf_stage(float *x, int n, float *st, float a1, float a2, float a3, float k, int ty, float cd, float cw, float dr) {
  float s1 = st[0], s2 = st[1];
@@ -403,9 +421,27 @@ static void svf_stage(float *x, int n, float *st, float a1, float a2, float a3, 
 }
 
 /* Фильтр q (0 = F1, 1 = F2) на буфере x: cutoff (+ENV) сглажен в ln-Hz, коэффициенты TPT раз в блок. */
-static void flt_run(voice_t *v, const int16_t *tp, int t, int q, float *x, int bl, const float *ev, const float *vl, const float *dr, int first) {
- const int b = q && !(W.tr[t].lnk & LNK_FLT) ? P_F2C : P_F1C;   /* FLT LINK: F2 берёт параметры F1 */ int ty = (int)(mp(v, tp, t, b + 2) + .5f); if (ty < 1) { memset(v->svf[q], 0, sizeof v->svf[q]); return; } if (ty > 3) ty = 3;
- const float w = mp(v, tp, t, q && !(W.tr[t].lnk & LNK_FLT) ? P_F2W : P_F1W) * (1.f / 127.f); if (w <= 0.f) { memset(v->svf[q], 0, sizeof v->svf[q]); return; }   /* выключен — состояние не замораживаем: иначе ring-check никогда не отпустит голос, а включение даст тычок */
+static void flt_run(voice_t *v, const int16_t *tp, int t, int q, float *x, int bl, const float *ev, const float *vl, const float *dr, int first, int vi) {
+ const int b = q && !(W.tr[t].lnk & LNK_FLT) ? P_F2C : P_F1C;   /* FLT LINK: F2 берёт параметры F1 */ int ty = (int)(mp(v, tp, t, b + 2) + .5f);
+ const float w = mp(v, tp, t, q && !(W.tr[t].lnk & LNK_FLT) ? P_F2W : P_F1W) * (1.f / 127.f);
+#if WORM_COMB
+ if (ty == 4) {   /* COMB: период — из CUTOFF (+ENV, сглаживание как у SVF), обратная связь — из RESO */
+  memset(v->svf[q], 0, sizeof v->svf[q]);   /* SVF-состояния не трогаем в COMB: иначе ring-check вечно видит хвост прошлого типа */
+  if (w <= 0.f) { if (comb_on[vi][q]) { memset(comb_buf[vi][q], 0, sizeof comb_buf[vi][q]); comb_on[vi][q] = 0; comb_w[vi][q] = 0; comb_tail[vi][q] = 0.f; } memset(v->svf[q], 0, sizeof v->svf[q]); return; }
+  float lt = LN20 + mp(v, tp, t, b) * (1.f / 127.f) * 6.9077553f + (mp(v, tp, t, b + 3) - 64.f) * (1.f / 64.f) * 2.7725887f * ev[q + 1];
+  lt = fclamp(lt, LN20, 9.8f); v->fcl[q] += (lt - v->fcl[q]) * (first ? 1.f : .84f);
+  if (!comb_on[vi][q]) { memset(comb_buf[vi][q], 0, sizeof comb_buf[vi][q]); comb_w[vi][q] = 0; comb_on[vi][q] = 1; }
+  int D = (int)((float)WORM_FS / expf(v->fcl[q]) + .5f); if (D < 2) D = 2; if (D > COMB_N) D = COMB_N;
+  const float eva = (q && tp[P_OA] != ALGO_FM) ? ev[3] : ev[0];   /* AMP-огибающая этого тракта (у FM оба фильтра — за E0) */
+  float damp = eva * 6.f; if (damp > 1.f) damp = 1.f; if (eva < .02f) damp = 0.f;   /* AMP закрылась — хвост гребёнки умирает сразу, не висит после длинного гейта */
+  const float g = mp(v, tp, t, b + 1) * (1.f / 127.f) * .97f * damp;   /* фидбек гаснет вместе с AMP: после длинного гейта хвост не висит */
+  comb_tail[vi][q] = comb_stage(x, bl, comb_buf[vi][q], &comb_w[vi][q], g, D, (1.f - w) * vl[q + 1], w * vl[q + 1], dr[q + 1]);
+  return;
+ }
+ if (comb_on[vi][q]) { comb_on[vi][q] = 0; comb_tail[vi][q] = 0.f; }
+#endif
+ if (ty < 1 || w <= 0.f) { memset(v->svf[q], 0, sizeof v->svf[q]); return; }   /* выключен — состояние не замораживаем: иначе ring-check никогда не отпустит голос, а включение даст тычок */
+ if (ty > 3) ty = 3;
  float lt = LN20 + mp(v, tp, t, b) * (1.f / 127.f) * 6.9077553f + (mp(v, tp, t, b + 3) - 64.f) * (1.f / 64.f) * 2.7725887f * ev[q + 1];
  lt = fclamp(lt, LN20, 9.8f); v->fcl[q] += (lt - v->fcl[q]) * (first ? 1.f : .84f);
  const float Q = .5f + mp(v, tp, t, b + 1) * (1.f / 127.f) * 18.f, g = tanf(3.14159265f * expf(v->fcl[q]) * (1.f / (float)WORM_FS)), kq = 1.f / Q;
@@ -413,7 +449,7 @@ static void flt_run(voice_t *v, const int16_t *tp, int t, int q, float *x, int b
  svf_stage(x, bl, v->svf[q], a1, a2, a3, kq, ty, (1.f - w) * vl[q + 1], w * vl[q + 1], dr[q + 1]);
 }
 
-static void voice_run(voice_t *v, int bl, int dst) {
+static void voice_run(voice_t *v, int bl, int dst, int vi) {
  const int t = v->trk; const int16_t *tp = W.tr[t].p;
  const float ibl = 1.f / (float)bl;
  /* dst 0 = общие шины CPU0; иначе частичная сумма голоса dst-1 в PB[]. */
@@ -441,7 +477,12 @@ static void voice_run(voice_t *v, int bl, int dst) {
              sub2 = al != ALGO_VA ? 0.f : mp(v, tp, t, P_OS2) * (1.f / 127.f) * .5f, subs = sub + sub2;
  /* the voice ends when the envelopes are down AND the filters have stopped ringing: a resonant filter keeps sounding after its input is
   * gone, and cutting it at once was an audible click (-40 dBFS with high RESO) */
- const float ring = drum0 ? 0.f : fabsf(v->svf[0][0]) + fabsf(v->svf[0][1]) + fabsf(v->svf[1][0]) + fabsf(v->svf[1][1]);   /* sum of |states| (fmaxf is not in the project math.h) */
+ #if WORM_COMB
+ const float ring = drum0 ? 0.f : fabsf(v->svf[0][0]) + fabsf(v->svf[0][1]) + fabsf(v->svf[1][0]) + fabsf(v->svf[1][1]) + comb_tail[vi][0] + comb_tail[vi][1]   /* vi — индекс голоса параметром voice_run (flt_run зовётся и со стековым голосом в тестах) */;
+#else
+ const float ring = drum0 ? 0.f : fabsf(v->svf[0][0]) + fabsf(v->svf[0][1]) + fabsf(v->svf[1][0]) + fabsf(v->svf[1][1]);
+#endif
+   /* sum of |states| (fmaxf is not in the project math.h) */
  if (!drum0 && v->rel && ((lvl + sub <= 0.f) || ev[0] < .0005f) && ((lvl2 + sub2 <= 0.f) || ev[3] < .0005f) && ring < 2e-5f) { v->act = 0; return; }
  if (first) { v->lvp[0] = lvl; v->lvp[1] = lvl2; }
  const int on1 = lvl > 0.f || v->lvp[0] > 0.f, on2 = lvl2 > 0.f || v->lvp[1] > 0.f;
@@ -537,8 +578,8 @@ static void voice_run(voice_t *v, int bl, int dst) {
    float a = a0; const float da = (a1 - a0) * ibl; for (int i = 0; i < bl; i++) { B[k][i] += T[i] * a; a += da; }
   }
  /* ---- filters: cutoff (+ENV) smoothed in ln-Hz, TPT coefficients once per block ---- */
-  if (!drum0) flt_run(v, tp, t, k, B[k], bl, ev, vl, dr, first); }   /* у ударных фильтров нет: тракт без F1/F2 (меньше нагрузка) */
- if (one && !drum0) flt_run(v, tp, t, 1, X, bl, ev, vl, dr, first);   /* FM: тракт OSC2 выключен, F2 идёт последовательно после F1 */
+  if (!drum0) flt_run(v, tp, t, k, B[k], bl, ev, vl, dr, first, vi); }   /* у ударных фильтров нет: тракт без F1/F2 (меньше нагрузка) */
+ if (one && !drum0) flt_run(v, tp, t, 1, X, bl, ev, vl, dr, first, vi);   /* FM: тракт OSC2 выключен, F2 идёт последовательно после F1 */
  for (int i = 0; i < bl; i++) X[i] += Y[i];
  /* ---- amp distortion ---- */
  const int ads = (int)(mp(v, tp, t, P_ADS) + .5f); const float adw = mp(v, tp, t, P_ADW) * (1.f / 127.f);
@@ -616,6 +657,9 @@ void worm_synth_init(void) {
  for (int t = 0; t < NTRK; t++) { aut_key_step[t] = -1; chv[t] = 1.f; last_f[t] = 0.f; edst[t] = -1; for (int i = 0; i < NLFO; i++) { lfo_on[t][i] = 1; lfo_holdv[t][i] = 0.f; ldst[t][i] = -1; ldx[t][i][0] = ldx[t][i][1] = -1; } }
  memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(rv_b, 0, sizeof rv_b); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
  memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_bi, 0, sizeof rv_bi); memset(rv_lp, 0, sizeof rv_lp); dly_cur = 0.f;
+#if WORM_COMB
+ memset(comb_buf, 0, sizeof comb_buf); memset(comb_tail, 0, sizeof comb_tail); memset(comb_w, 0, sizeof comb_w); memset(comb_on, 0, sizeof comb_on);   /* .pool не обнуляется */
+#endif
  memset(vcost, 0, sizeof vcost); smp_m = 0;
  memset(vu_env, 0, sizeof vu_env); memset(vu_hold, 0, sizeof vu_hold); memset(vu_hold_n, 0, sizeof vu_hold_n);
  dly_w = 0; dly_lp = 0.f; dly_tail = rv_tail = ch_tail = 0; ch_w = 0; ch_ph = 0; clk_n = 0; dcx[0] = dcx[1] = dcy[0] = dcy[1] = 0.f; lim_g = 1.f; lim_pk = 0.f; lim_hold = 0; lim_gmin = 1.f;
@@ -691,7 +735,7 @@ static void smp_voices(int snap) {
   if (snap) { SM[k] = V[i]; smp_snap = (uint8_t)(smp_snap | (1u << i)); }
   memset(PB[k], 0, sizeof PB[k]); memset(PBf[k], 0, sizeof PBf[k]);
   const uint32_t t0 = worm_clk ? worm_clk() : 0;
-  voice_run(&V[i], smp_bl, k + 1);
+  voice_run(&V[i], smp_bl, k + 1, i);
   if (worm_clk) vcost_new[i] = worm_clk() - t0;
  }
 }
@@ -744,7 +788,7 @@ void worm_synth_render(int16_t *out, int frames) {
   for (int q = 0; q < n_act; q++) { const int i = act[q];
    if (two && (smp_mask & (1u << i))) continue;
    const uint32_t t0 = clk ? clk() : 0;
-   voice_run(&V[i], bl, 0);
+   voice_run(&V[i], bl, 0, i);
    if (clk) { const uint32_t d = clk() - t0; vcost[i] = vcost[i] ? (vcost[i] * 3u + d) >> 2 : d | 1u; } }
   const uint32_t tB = clk ? clk() : 0;
   if (two) {

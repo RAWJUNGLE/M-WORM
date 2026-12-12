@@ -12,8 +12,8 @@ static uint8_t fb[LCD_W * LCD_H];
 #define PX(x,y) fb[(y) * LCD_W + (x)]
 
 /* полоса страниц в подвале (светлая полоса): контур и заливка тёмные */
-#define INNER(p) (PX(PSX+(p)*6+2,PSY+2)==0)
-#define OUTLINE(p) (PX(PSX+(p)*6,PSY)==0)
+#define INNER(p) (PX(PSX+(p)*PSS+3,PSY+3)==0)
+#define OUTLINE(p) (PX(PSX+(p)*PSS,PSY)==0)
 
 static void page_tests(void)
 {
@@ -33,7 +33,7 @@ static void page_tests(void)
     CK(INNER(2),"playhead page steady filled, no blink");
     CK(!INNER(6),"page 7 unused");
     CK(INNER(7),"used page filled (microtiming)");
-    CK(PX(PSX+4*6+2,PSY+7)==0,"edited page underlined");
+    CK(PX(PSX+4*PSS+3,PSY+9)==0,"edited page underlined");
     worm_ui_now=250;worm_ui_render(fb);                   /* фаза таймера 1: картинка та же */
     CK(INNER(2),"playhead page still filled (steady)");
     CK(INNER(0),"other pages keep static fill");
@@ -45,6 +45,14 @@ static void page_tests(void)
     /* страницы за пределами длины дорожки не считаются используемыми */
     W.p[P_GLN]=32;W.run=0;W.cur=-1;worm_ui_render(fb);
     CK(!INNER(7),"step beyond sequence length ignored");
+    /* STEP SEQ (GRID EDIT): бегунок текущего шага — белая полоса 2px под его колонкой */
+    W.run=1;W.cur=2*16+5;W.p[P_GVP]=3;U.sel=-1;
+    to(S_GRID);worm_ui_render(fb);
+    CK(PX(8+5*14+6,29)==15&&PX(8+5*14+6,30)==15,"GRID playhead: white 2px under current step");
+    /* SEQ PAGE: черта под играющей страницей (не только под редактируемой) */
+    to(S_SPG);worm_ui_render(fb);
+    CK(PX(6+2*28+13,34)==15,"SEQ PAGE: tick under playing page");
+    W.run=0;W.cur=-1;to(S_NOTE);
     /* MIDI-дорожка: та же полоса, свой паттерн */
     worm_select_mtrack(0);memset(&W.mpats[0],0,sizeof W.mpats[0]);
     W.p[P_GLN]=128;W.p[P_GPG]=8;W.mpats[0].s[2*16+5].on=1;
