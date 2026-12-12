@@ -64,6 +64,8 @@ RU = {
 """,
     "comb_add16": """<p><b>COMB</b> (только прошивка <code>m-worm.fwsc</code>, без зеркала): гребёнчатый фильтр. <b>CUTOFF</b> задаёт период гребёнки (высоту тона, от ~344 Гц), <b>RESO</b> — обратную связь и звон; огибающая фильтра ведёт высоту так же, как частоту у LP/HP/BP. В зеркальной прошивке <code>m-worm_MRR.fwsc</code> типа COMB нет — там OFF/LP/HP/BP.</p>
 """,
+    "flt_shots16": """<div class="shots" data-added="flt-shots16"><figure><img alt="flt_type_off" width="240" height="240"><figcaption>Тип OFF — фильтра нет</figcaption></figure><figure><img alt="flt_type_lp" width="240" height="240"><figcaption>LP — низкочастотный</figcaption></figure><figure><img alt="flt_type_hp" width="240" height="240"><figcaption>HP — высокочастотный</figcaption></figure><figure><img alt="flt_type_bp" width="240" height="240"><figcaption>BP — полосовой</figcaption></figure><figure><img alt="flt_type_comb" width="240" height="240"><figcaption>COMB — гребёнка (только m-worm.fwsc)</figcaption></figure></div>
+""",
     "lfo_add159": """<p><b>DEPTH биполярная</b> (−127…+127): центр 0 — модуляции нет, влево — инверсия; по умолчанию 0, волна по умолчанию TRI. В свободном режиме SPEED внизу шкалы уходит экспонентой до 0.005 Гц (период 200 с) — супермедленные свипы.</p>
 """,
     "fx_add159": """<p><b>Delay TIME</b>: значения 0–4 — деления от темпа (1/16…1/2), 5 и выше — свободное время 10 мс–0.5 с. Переключение sync/free — нажатием <kbd>HOME</kbd> на странице DELAY (без скачка времени). Эхо стерео (отскок L→R); <b>Reverb</b> — стерео (8 гребёнок), хвост затухает плавно в ноль.</p>
@@ -116,6 +118,8 @@ EN = {
 """,
     "comb_add16": """<p><b>COMB</b> (only in the <code>m-worm.fwsc</code> package, no screen mirror): a comb filter. <b>CUTOFF</b> sets the comb period (pitch, from ~344 Hz up), <b>RESO</b> sets the feedback ring; the filter envelope sweeps the pitch just like it sweeps cutoff on LP/HP/BP. The mirror package <code>m-worm_MRR.fwsc</code> has no COMB type — OFF/LP/HP/BP only.</p>
 """,
+    "flt_shots16": """<div class="shots" data-added="flt-shots16"><figure><img alt="flt_type_off" width="240" height="240"><figcaption>OFF — no filter</figcaption></figure><figure><img alt="flt_type_lp" width="240" height="240"><figcaption>LP — low-pass</figcaption></figure><figure><img alt="flt_type_hp" width="240" height="240"><figcaption>HP — high-pass</figcaption></figure><figure><img alt="flt_type_bp" width="240" height="240"><figcaption>BP — band-pass</figcaption></figure><figure><img alt="flt_type_comb" width="240" height="240"><figcaption>COMB — comb filter (m-worm.fwsc only)</figcaption></figure></div>
+""",
     "lfo_add159": """<p><b>DEPTH is bipolar</b> (−127…+127): center 0 = no modulation, left = inverted; defaults to 0, WAVE defaults to TRI. In free mode the bottom of SPEED is exponential down to 0.005 Hz (200 s period) for super-slow sweeps.</p>
 """,
     "fx_add159": """<p><b>Delay TIME</b>: values 0–4 are tempo divisions (1/16…1/2), 5 and up is free time 10 ms–0.5 s. Press <kbd>HOME</kbd> on the DELAY page to toggle sync/free (no time jump). The echo bounces L→R in stereo; <b>Reverb</b> is stereo (8 combs) with a smoothly fading tail.</p>
@@ -155,6 +159,7 @@ ADDITIONS = [
     ("env", "env_add1510", "data-added=\"link-screen\""),
     ("glo", "sync_add", "data-added=\"midi-sync\""),
     ("flt", "comb_add16", "data-added=\"comb16\""),
+    ("flt", "flt_shots16", "data-added=\"flt-shots16\""),
 ]
 
 

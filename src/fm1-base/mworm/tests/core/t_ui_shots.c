@@ -56,6 +56,11 @@ int main(void)
     W.p[P_F1C] = 70; W.p[P_F1C + 1] = 60; W.p[P_F1C + 2] = 1; sc(S_FLT, 0); shot("03_FLT_tab1");
     W.p[P_F2C] = 95; W.p[P_F2C + 2] = 1; sc(S_FLT, 1); shot("03_FLT_tab2");
     sc(S_FLT, 2); shot("03_FLT_tab3"); sc(S_FLT, 3); shot("03_FLT_tab4");
+    /* типы фильтра одним кадром каждый (одинаковые CUTOFF/RESO/WET — видна форма АЧХ) */
+    W.p[P_F1C] = 64; W.p[P_F1C + 1] = 80; W.p[P_F1W] = 127; W.p[P_F1E] = 64;
+    { static const char *TN[5] = {"off", "lp", "hp", "bp", "comb"};
+      for (int ty = 0; ty < 5; ty++) { char nm[32]; W.p[P_F1T] = ty; sc(S_FLT, 0); sprintf(nm, "flt_type_%s", TN[ty]); shot(nm); } }
+    W.p[P_F1C] = 70; W.p[P_F1C + 1] = 60; W.p[P_F1C + 2] = 1;   /* вернуть состояние для следующих кадров */
     U.env = 0; sc(S_ENV, 0); shot("05_ENV_tab1"); U.env = 1; sc(S_ENV, 0); shot("05_ENV_tab2"); U.env = 2; sc(S_ENV, 0); shot("05_ENV_tab3"); U.env = 0;
     /* LINK: экран объединений (K1 AMP ENV и K3 FLT включены, K2 FLT ENV и K4 ALL ENV выключены) */
     W.tr[W.pat].lnk = LNK_AMPENV | LNK_FLT; sc(S_LNK, 0); shot("27_LINK_tab1"); W.tr[W.pat].lnk = 0;
