@@ -31,7 +31,7 @@ CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\n"
 RU = {
     "title": "M-WORM — руководство пользователя 1.6",
     "hero_old": "Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
-    "hero_new": "Руководство пользователя грувбокса на базе M-VAVE FM-1: шесть дорожек, синтез, секвенсор, эффекты, MIDI и USB.",
+    "hero_new": "",
     "ver": "Версия 1.6 · 13 декабря 2026",
     "nav_old": '<a href="#cheat">Шпаргалка</a>',
     "nav_new": '<a href="#cheat">Шпаргалка</a>',
@@ -85,7 +85,7 @@ RU = {
 EN = {
     "title": "M-WORM — User Manual 1.6",
     "hero_old": "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
-    "hero_new": "User manual for the M-VAVE FM-1 groovebox: six tracks, synthesis, sequencer, effects, MIDI and USB.",
+    "hero_new": "",
     "ver": "Version 1.6 · 13 December 2026",
     "nav_old": '<a href="#cheat">Shortcuts</a>',
     "nav_new": '<a href="#cheat">Shortcuts</a>',
@@ -212,6 +212,12 @@ def apply(path: Path, text: dict) -> None:
 
     # Title, hero paragraph and version badge.
     html = re.sub(r"<title>.*?</title>", f"<title>{text['title']}</title>", html, count=1)
+    # Hero lead paragraph removed entirely (owner: redundant info).
+    for _h in ("Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
+               "Руководство пользователя грувбокса на базе M-VAVE FM-1: шесть дорожек, синтез, секвенсор, эффекты, MIDI и USB.",
+               "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
+               "User manual for the M-VAVE FM-1 groovebox: six tracks, synthesis, sequencer, effects, MIDI and USB."):
+        html = re.sub(r'<p[^>]*>\s*' + re.escape(_h) + r'\s*</p>', '', html, count=1)
     if text["hero_old"] in html:
         html = html.replace(text["hero_old"], text["hero_new"], 1)
     html = re.sub(r'<p class="ver">.*?</p>', f'<p class="ver">{text["ver"]}</p>', html, count=1)
