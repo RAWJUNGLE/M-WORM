@@ -1,5 +1,6 @@
 /* Запись во флеш стирает сектор: аудио и прерывания стоят десятки мс — в USB-записи дыра и щелчок. Пока играет PLAY, SAVE / пресет /
- * смена банка с несохранёнными правками не должны стирать флеш: запись откладывается до STOP. Банк без правок переключается сразу.
+ * смена банка с несохранёнными правками не должны стирать флеш: запись откладывается до STOP. Банк без правок
+ * переключается на границе такта в аудио-потоке (worm_bank_queue), не в UI.
  * Сборка: gcc -O1 -DFM1_HOST_TEST -Iworm -I. -I../include tests/core/t_save_defer.c $(ls worm/worm_*.c | grep -v worm_ui.c) div64.c -lm */
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +28,8 @@ int main(void){
  for(int i=0;i<20;i++)tick();CK(W.bank==0&&erases==e0,"still waiting while playing");
  W.run=0;tick();CK(W.bank==3,"after STOP the bank switches");CK(erases>e0,"after STOP the edit reached flash");
  W.bank=0;worm_store_bank_load(0);worm_store_pat_switch(2);CK(W.pats[0].s[1].on&&W.pats[0].s[1].note==67,"edit survived the bank change");
- worm_store_bank_save(0);W.run=1;e0=erases;set_bank_safe(1);CK(W.bank==1,"clean bank while playing: instant switch");CK(erases==e0,"clean bank switch: no erase");
+ worm_store_bank_save(0);W.run=1;e0=erases;set_bank_safe(1);CK(W.bank==0,"clean bank while playing: switch queued to bar boundary");
+ {static int16_t o16[256*2];for(int i=0;i<20000&&W.bank==0;i++)worm_render(o16,256);CK(W.bank==1&&W.slot==0,"clean bank applied at bar boundary in audio thread");CK(erases==e0,"clean bank switch: no erase");}
  /* 3. пресет (удержание SAVE) во время игры */
  worm_ui_init();W.run=1;U.pre=7;W.tr[W.pat].p[P_F1C]=21;W.p[P_F1C]=21;e0=erases;
  worm_ui_button(9,1);worm_ui_now+=2500;{uint32_t a,b,c,d,e,f;worm_ui_lights(&a,&b,&c,&d,&e,&f);}worm_ui_button(9,0);

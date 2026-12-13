@@ -41,17 +41,16 @@ static int dest_a2v(int a){dest_order_init();for(int i=0;i<dest_vn;i++)if(dest_v
 enum{MK_DONE,MK_PAT,MK_BANK,MK_PRS,MK_FULL,MK_ERR,MK_COPY,MK_PASTE,MK_CLR,MK_NOPE,MK_WAIT};
 static void say(int k,int n,int frames){U.msg_k=k;U.msg_n=n;U.msg=frames;}
 static void say_save(int k,int n,int frames,int rc){if(rc==0)say(k,n,frames);else if(rc==-1)say(MK_FULL,0,80);else say(MK_ERR,0,80);}   /* -1 не влезло, прочее — ошибка флеши */
-static int8_t pend_pat=-1;static uint32_t pend_bar;   /* ожидающий ПАТТЕРН (-1 нет): применяется на границе такта */
+static int8_t pend_pat=-1;   /* ожидающий ПАТТЕРН (-1 нет): применяется аудио-потоком на границе такта (worm_pat_queue) */
 /* паттерн = снимок всего (4 дорожки, звук, FX): переключается целиком. Не влез в банк -> остаёмся на текущем, "BANK FULL" */
 static void pat_do(int m){if(worm_store_pat_switch(m)<0)say(MK_FULL,0,80);U.sel=-1;U.hold=-1;U.hold_k=-1;U.lk=0;}
-static void pat_request(int m){if(m<0||m>=NPAT)return;if(m==W.slot){pend_pat=-1;return;}if(!W.run){pat_do(m);pend_pat=-1;return;}pend_pat=(int8_t)m;pend_bar=worm_bar_count();worm_store_prefetch(m);}   /* запись — в кэш уже сейчас: на границе такта только распаковка, без флеша */
-static void pat_apply_due(void){uint32_t b=worm_bar_count();if(b==pend_bar)return;pend_bar=b;if(pend_pat>=0){int m=pend_pat;pend_pat=-1;pat_do(m);}}
+static void pat_request(int m){if(m<0||m>=NPAT)return;if(m==W.slot){pend_pat=-1;worm_pat_queue(m);return;}if(!W.run){pat_do(m);pend_pat=-1;return;}pend_pat=(int8_t)m;worm_pat_queue(m);worm_store_prefetch(m);}   /* запись — в кэш уже сейчас; распаковка — в аудио-потоке на границе такта (UI-поток патч не трогает: там были щелчки) */
 /* Запись во флеш стирает сектор: аудио и прерывания стоят десятки мс — в USB-записи дыра и щелчок. Пока играет PLAY, SAVE / пресет / смена
  * банка с несохранёнными правками откладываются до STOP (sv_pend / bank_pend); банк без правок переключается сразу — стирать нечего. */
-static uint8_t sv_pend;static int8_t sv_pre,bank_pend=-1;   /* sv_pend: 1 = SAVE (паттерн+проект), 2 = только банк, 4 = пресет sv_pre */
+static uint8_t sv_pend;static int8_t sv_pre,bank_pend=-1,bank_q=-1;   /* sv_pend: 1 = SAVE (паттерн+проект), 2 = только банк, 4 = пресет sv_pre; bank_q — чистый банк ждёт применения в аудио-потоке */
 static int16_t sv_pre_p[NP];   /* снимок звука на момент запроса пресета: к STOP дорожка/паттерн могли смениться */
-static void set_bank(int b){if(b==W.bank){bank_pend=-1;return;}bank_pend=-1;pend_pat=-1;int rc=worm_store_bank_save(W.bank);if(rc<0){say_save(MK_FULL,0,80,rc);return;}W.bank=b;W.slot=0;worm_store_bank_load(b);U.sel=-1;U.hold=-1;U.hold_k=-1;U.lk=0;}   /* СНАЧАЛА сохраняем покинутый банк; после смены банка играет паттерн 1 */
-static void set_bank_safe(int b){if(b==W.bank){bank_pend=-1;return;}if(W.run&&!worm_store_bank_clean()){bank_pend=(int8_t)b;say(MK_WAIT,0,80);return;}bank_pend=-1;set_bank(b);}
+static void set_bank(int b){if(b==W.bank){bank_pend=-1;return;}bank_pend=-1;bank_q=-1;worm_bank_queue(-1);worm_pat_queue(-1);pend_pat=-1;int rc=worm_store_bank_save(W.bank);if(rc<0){say_save(MK_FULL,0,80,rc);return;}W.bank=b;W.slot=0;worm_store_bank_load(b);U.sel=-1;U.hold=-1;U.hold_k=-1;U.lk=0;}   /* СНАЧАЛА сохраняем покинутый банк; после смены банка играет паттерн 1 */
+static void set_bank_safe(int b){if(b==W.bank){bank_pend=-1;bank_q=-1;worm_bank_queue(-1);return;}if(W.run&&!worm_store_bank_clean()){bank_pend=(int8_t)b;say(MK_WAIT,0,80);return;}bank_pend=-1;if(W.run){bank_q=(int8_t)b;pend_pat=-1;worm_pat_queue(-1);worm_bank_queue(b);return;}set_bank(b);}   /* чистый банк при игре: загрузка — на границе такта в аудио-потоке (worm_bank_queue), не в UI */
 static void flash_pending(void){   /* вызывается, когда PLAY остановлен */
  if(sv_pend&1){int rc=worm_store_bank_save(W.bank);worm_store_proj_save();say_save(MK_PAT,W.bank*NPAT+W.slot,80,rc);}
  else if(sv_pend&2)say_save(MK_BANK,W.bank,80,worm_store_bank_save(W.bank));
@@ -277,6 +276,9 @@ static void wdraw_dr(int i,int id,int k){char b[16];const int al=W.p[P_OA],m=val
  worm_drum_fmt(al,k,m,v,b);
  if(k==0){selk(i,lb,b);modmark(i,id);}else{const pinfo_t *pi=&worm_pinfo[id];knob_id(i,id,lb,b,0.f,127.f,(float)v,mod_of(id)*(float)(pi->mx-pi->mn));}
  lockmark(i,id);}
+static float knob_frac(int id,float v){   /* доля дуги ручки: DELAY TIME считается внутри текущего режима (sync 0..4 / free 5..127) — иначе в sync дуга еле движется */
+ if(id==P_XT){ float f = v<(float)WORM_DLY_SYNC_N ? v/(float)(WORM_DLY_SYNC_N-1) : (v-(float)WORM_DLY_FREE0)/117.f; return f<0.f?0.f:f>1.f?1.f:f; }
+ const pinfo_t *pi=&worm_pinfo[id]; float mm=(float)(pi->mx-pi->mn); if(mm<=0) return 0.f; float f=(v-(float)pi->mn)/mm; return f<0.f?0.f:f>1.f?1.f:f;}
 static void wdraw(int i,int id){{int k;if(id>=0&&id<NP&&U.scr==S_OSC&&worm_drum_algo(W.p[P_OA])&&(k=worm_drum_of(id))>=0){wdraw_dr(i,id,k);return;}}{int k;if(id>=0&&id<NP&&U.scr==S_OSC&&W.p[P_OA]==ALGO_FM&&(k=worm_fm_of(id))>=0){wdraw_fm(i,id,k);return;}}char b[16];
  if(id<0){knob_none(i);return;}
  const pinfo_t *pi=&worm_pinfo[id];const char *lb=pi->name;int v=val(id);
@@ -312,7 +314,7 @@ static void wdraw(int i,int id){{int k;if(id>=0&&id<NP&&U.scr==S_OSC&&worm_drum_
   if(W.p[P_OA]==ALGO_FM&&id==P_OL2){int r=(v*100+63)/127;sprintf(b,"%d:%d",100-r,r);}else if((id==P_OP||id==P_OP2)&&W.p[P_OA]!=ALGO_FM&&worm_wave_kind(val(id==P_OP?P_OW:P_OW2))==WK_MAIN)sprintf(b,"%d/64",(v*63+63)/127+1);   /* MAIN: номер кадра */
   else if((id==P_OP||id==P_OP2)&&W.p[P_OA]!=ALGO_FM&&worm_wave_kind(val(id==P_OP?P_OW:P_OW2))==WK_CYCLE)sprintf(b,"%d%%",(v*100+63)/127);   /* USER/LIB: BEND в % */
   else worm_fmt(id,v,b);   /* MIX: доли OSC1:OSC2 в % */
-  gknob(i,(v-pi->mn)/mm,lb,b,mod_assigned(id)||lfomod!=0.f,(nv-pi->mn)/mm,mod_kind(id));   /* lfomod: живой BASE лейна (mlane) */
+  gknob(i,knob_frac(id,(float)v),lb,b,mod_assigned(id)||lfomod!=0.f,knob_frac(id,nv),mod_kind(id));   /* lfomod: живой BASE лейна (mlane) */
  }
  lockmark(i,id);}
 /* кривая превью в рамке графики: толщина 2, сглаженная; lvl — яркость (вторая кривая — серым) */
@@ -867,7 +869,11 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
         if(U.scr==S_SAV)to(U.prev);
         if(W.run){sv_pend|=4;sv_pre=(int8_t)U.pre;worm_trk_sync();memcpy(sv_pre_p,W.tr[W.pat].p,sizeof sv_pre_p);say(MK_WAIT,0,80);}else say_save(MK_PRS,U.pre,120,worm_preset_save_cur(U.pre));worm_full_redraw=1;
     }
-    pat_apply_due();
+    {int8_t pr=worm_pat_take_result();   /* результат смены паттерна/банка из аудио-потока */
+     if(pr<0&&pend_pat>=0){say(MK_FULL,0,80);pend_pat=-1;}
+     else if(pr>0&&pend_pat>=0&&W.slot==pend_pat)pend_pat=-1;
+     if(pr==-2&&bank_q>=0){bank_pend=bank_q;bank_q=-1;say(MK_WAIT,0,80);}   /* банк стал грязным к границе — как раньше, после STOP */
+     if(!W.run)bank_q=-1;}
     if ((U.scr == S_FLT || U.scr == S_ENV) && drum_trk()) { to(S_NOTE); worm_full_redraw = 1; }   /* ударные: FILTER и ENV закрыты */   /* дорожка стала ударной (паттерн, пресет, смена дорожки): FILTER закрыт */
     if (ui_rec_t0 && !ui_rec_live && !lm_on && (worm_ui_now + 1u - ui_rec_t0) > REC_HOLD_MS) {   /* REC удержан: защёлкнуть запись на лету */
         ui_rec_live = 1; ui_rec_arm = 1; ui_rec_auto = !U.rec; U.live = 1; if (!U.rec) { U.rec = 1; worm_cursor_run(1); }
@@ -926,7 +932,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
         switch(U.scr){case S_NOTE:cur=0;break;case S_OSC:cur=1;break;case S_AMP:cur=2;break;
                       case S_FLT:cur=3;break;}
         if (!U.hold_op) {
-            if (U.hb & (1u << 8)) {                        /* HOME: шаги = карта мьютов T1-6 / M4..M1, OP1-4 = страницы */
+            if ((U.hb & (1u << 8)) && U.scr != S_FX && U.scr != S_SET) {   /* HOME: шаги = карта мьютов T1-6 / M4..M1, OP1-4 = страницы (в FX и GLO по HOME ничего не светится — там HOME локальный) */
                 for (int j = 0; j < 4; j++) if (j != 3 || !drum_trk()) k |= 1u << op_map[j];   /* ударные: OP4 не горит */
                 for (int i = 0; i < 27; i++) { int m = krole(i);
                     if (m >= 0 && m < NTRK) { if (worm_trk_muted(m)) dk |= 1u << i; else k |= 1u << i; }
@@ -962,7 +968,7 @@ void worm_ui_lights(uint32_t *btns, uint32_t *keys, uint32_t *dim_btns, uint32_t
             }
         } else {
             /* synth-режим: клавиши гаммы подсвечены ярко по фактическим позициям нот, вне гаммы — тёмные (и не играют, см. worm_ui_key) */
-            if (W.p[P_GSC] > 0 && !W.mid && U.scr != S_LNK && U.scr != S_SET) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) k |= 1u << i;   /* в GLO гамму на клавишах не показываем */
+            if (W.p[P_GSC] > 0 && !W.mid && U.scr != S_LNK && U.scr != S_SET && !((U.hb & (1u << 8)) && U.scr == S_FX)) for (int i = 0; i < 27; i++) if (scale_ok(53 + i + 12 * U.oct)) k |= 1u << i;   /* в GLO гамму не показываем; в FX при зажатом HOME — тоже (HOME там локальный) */
             /* зажатые клавиши (играющие ноты) — дышат (пульсируют), а не произвольная клавиша от ручки */
             for (int i = 0; i < 27; i++) if (U.lv[i] >= 0) bk |= 1u << i;
         }
@@ -1046,7 +1052,7 @@ static void knob(int j,int d){int w[4];widgets(w);int id=w[j];if(id<0)return;con
  /* точечные параметры K1..K4: ускорение по скорости кручения (медленно = 1 клик = 1 значение) */
  {int rg=(pi->mx-pi->mn)/st;   /* число значений с учётом шага клика */
   if(id>=P_L0D&&id<P_L0D+NLFO*9&&(id-P_L0D)%9==0)rg=worm_dest_n;
-  if(id==P_XT&&val(id)<5)rg=4;   /* DELAY TIME sync-режим: всего 5 делений — без разгона, клик = деление */
+  if(id==P_XT&&val(id)<WORM_DLY_SYNC_N)rg=WORM_DLY_SYNC_N-1;   /* DELAY TIME sync-режим: всего 9 делений — без разгона, клик = деление */
   d=enc_rate(j,id,d,rg);if(!d)return;}
  /* DEST: кручение -> выпадающий список, авто-подтверждение через 1 с (LFO DEST или E4 свободного ADSR) */
  if(id==P_E4M||(id>=P_L0D&&id<P_L0D+NLFO*9&&(id-P_L0D)%9==0)){int li=(id==P_E4M)?-1:(id-P_L0D)/9;
@@ -1057,7 +1063,7 @@ static void knob(int j,int d){int w[4];widgets(w);int id=w[j];if(id<0)return;con
   U.dest_lfo=li;U.dest_sel=dest_v2a(nv);U.dest_show=1;U.dest_t0=worm_ui_now;return;}
  {int nv=val(id)+d*st;
    if(id==P_XT){int cv=val(id);   /* DELAY TIME: ручка не пересекает границу режимов (sync 0..4 / free 5..127) — режим меняет только HOME (xt_toggle) */
-    if(cv<5){if(nv<0)nv=0;if(nv>4)nv=4;}else{if(nv<5)nv=5;if(nv>127)nv=127;}}
+    if(cv<WORM_DLY_SYNC_N){if(nv<0)nv=0;if(nv>WORM_DLY_SYNC_N-1)nv=WORM_DLY_SYNC_N-1;}else{if(nv<WORM_DLY_FREE0)nv=WORM_DLY_FREE0;if(nv>127)nv=127;}}
    setv(id,nv);}}
 void worm_ui_enc(int id,int d){if(U.tc)U.tc_t0=worm_ui_now;   /* кручение ручек тоже продлевает окно TRIG (раньше гасло через 10 с посреди настройки) */
  if(lm_on&&lm_enc(id,d))return;
@@ -1189,19 +1195,18 @@ static void lm_key(int i,int dn){int m=krole(i),fx=lm_fxkey(i);
  if(lm_chan){if(m<NTRK)worm_trk_mute(m,!worm_trk_muted(m));else if(m>=12)worm_mtrk_mute(15-m,!worm_mtrk_muted(15-m));return;}
  if(U.scr==S_LIVE||U.scr==S_LSEQ)lm_request(m);}
 static int xt_free_mem = -1;   /* последнее свободное значение DELAY TIME (RAM; в паттерне хранится одно значение XT) */
-/* HOME в FX (DELAY): переключение TIME между делениями от темпа (0..4) и свободным временем (>=5) без скачка звука */
+/* HOME в FX (DELAY): переключение TIME между делениями от темпа (0..9) и свободным временем (>=10) без скачка звука */
 static void xt_toggle(void){
- static const float dtt[5] = {.25f, .5f, .75f, 1.f, 2.f};
  const int xt = val(P_XT);
- if (xt < 5) {
+ if (xt < WORM_DLY_SYNC_N) {
   int nv = xt_free_mem;
-  if (nv < 5) { float tm = 60.f / W.bpm * dtt[xt < 0 ? 0 : xt]; while (tm > .5f) tm *= .5f;
-   nv = 5 + (int)(122.f * logf(tm * 100.f) / 3.912f + .5f); if (nv < 5) nv = 5; if (nv > 127) nv = 127; }
+  if (nv < WORM_DLY_FREE0) { float tm = 60.f / W.bpm * worm_dly_sync[xt < 0 ? 0 : xt]; while (tm > .5f) tm *= .5f;
+   nv = WORM_DLY_FREE0 + (int)(117.f * logf(tm * 100.f) / 3.912f + .5f); if (nv < WORM_DLY_FREE0) nv = WORM_DLY_FREE0; if (nv > 127) nv = 127; }
   xt_free_mem = nv; wt(P_XT, nv);
  } else {
   const float tf = worm_delay_free(xt); xt_free_mem = xt;
   int best = 0; float bd = 1e30f;
-  for (int i = 0; i < 5; i++) { float td = 60.f / W.bpm * dtt[i]; while (td > .5f) td *= .5f;
+  for (int i = 0; i < WORM_DLY_SYNC_N; i++) { float td = 60.f / W.bpm * worm_dly_sync[i]; while (td > .5f) td *= .5f;
    const float dd = fabsf(logf(td / tf)); if (dd < bd) { bd = dd; best = i; } }
   wt(P_XT, best);
  }

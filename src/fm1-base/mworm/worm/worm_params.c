@@ -351,13 +351,14 @@ float worm_lfo_rate_free(int v){
  if(v<16)return .005f * expf(6.194f * (float)v * (1.f / 15.f));   /* 0.005 * 490^(v/15) */
  return .1f + v * (1.f / 127.f) * 19.9f;
 }
+const float worm_dly_sync[WORM_DLY_SYNC_N] = {.25f, 1.f / 3.f, .375f, .5f, 2.f / 3.f, .75f, 1.f, 4.f / 3.f, 1.5f, 2.f};   /* 1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2 (доли четверти) */
 float worm_delay_free(int v){
- if(v<5)v=5;if(v>127)v=127;
- return .01f * expf(3.912f * (float)(v - 5) * (1.f / 122.f));   /* ln(50): 10 мс при 5 -> 500 мс при 127 */
+ if(v<WORM_DLY_FREE0)v=WORM_DLY_FREE0;if(v>127)v=127;
+ return .01f * expf(3.912f * (float)(v - WORM_DLY_FREE0) * (1.f / 117.f));   /* ln(50): 10 мс при 10 -> 500 мс при 127 */
 }
 void worm_fmt(int id,int v,char *o){if(id<0||id>=NPALL){o[0]='?';o[1]=0;return;}
- if(id==P_XT){static const char *D[5]={"1/16","1/8","3/16","1/4","1/2"};   /* TIME: 0..4 — деления от темпа, >=5 — свободное время в мс */
-  if(v<5)strcpy(o,D[v<0?0:v]);else sprintf(o,"%dms",(int)(worm_delay_free(v)*1000.f+.5f));return;}
+ if(id==P_XT){static const char *D[WORM_DLY_SYNC_N]={"1/16","1/12T","1/16.","1/8","1/6T","1/8.","1/4","1/2T","1/4.","1/2"};   /* TIME: 0..9 — деления от темпа (dotted пишется точкой), >=10 — свободное время в мс */
+  if(v<WORM_DLY_SYNC_N)strcpy(o,D[v<0?0:v]);else sprintf(o,"%dms",(int)(worm_delay_free(v)*1000.f+.5f));return;}
  const pinfo_t *pi=&worm_pinfo[id];
  switch(pi->fmt){case F_PCT:sprintf(o,"%d%%",(v*100+63)/127);break;case F_SG:v-=64;/*fall*/case F_SGN:sprintf(o,"%+d",v);break;
  case F_LIST:{int n=pi->list==L_LD?15:pi->mx+1;   /* DEST: значение — индекс worm_dest_list (0..122), список — подписи LFO (15): кламп по длине списка */

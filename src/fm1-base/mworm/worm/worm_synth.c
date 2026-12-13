@@ -603,7 +603,7 @@ static void voice_run(voice_t *v, int bl, int dst, int vi) {
    gs += ((d > 0.f ? 1.f + up * d : 1.f + dn * d) - gs) * .045f; TG[i] = gs; }
   v->tf = tf; v->ts = ts; v->tgs = gs; }
  else { v->tf = v->ts = 0.f; v->tgs = 1.f; }
- const float tg[5] = {G * (pv > 0.f ? 1.f - pv : 1.f), G * (pv < 0.f ? 1.f + pv : 1.f), mp(v, tp, t, P_SDL) * (1.f / 127.f), mp(v, tp, t, P_SRV) * (1.f / 127.f), mp(v, tp, t, P_SCH) * (1.f / 127.f)};
+ const float tg[5] = {G * (pv > 0.f ? 1.f - pv : 1.f), G * (pv < 0.f ? 1.f + pv : 1.f), mp(v, tp, t, P_SDL) * (1.f / 127.f) * chv[t], mp(v, tp, t, P_SRV) * (1.f / 127.f) * chv[t], mp(v, tp, t, P_SCH) * (1.f / 127.f) * chv[t]};   /* посылы — после фейдера канала (SEL): уровень канала 0 = тишина и в эффектах */
  if (first) for (int i = 0; i < 5; i++) v->rp[i] = tg[i];
  { float gl = v->rp[0], gr = v->rp[1]; const float dl = (tg[0] - gl) * ibl, dr_ = (tg[1] - gr) * ibl;
    const int ti = t - tap_base; const int tapt = (tap_mode == 1 || tap_mode == 2) && ti >= 0 && ti < TAPN;
@@ -625,7 +625,7 @@ static void voice_run(voice_t *v, int bl, int dst, int vi) {
 
 /* ------------------------------------------------------------------------------------------ FX ---- */
 #define DLY_N 22050                    /* 0.5 s */
-static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur; static int dly_tail;
+static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur, dly_old; static int dly_tail, dly_fade;
 #define RC0 1116
 #define RC1 1277
 #define RC2 1422
@@ -656,7 +656,7 @@ void worm_synth_init(void) {
  memset(V, 0, sizeof V); memset(aut_on, 0, sizeof aut_on); memset(lfo_mod, 0, sizeof lfo_mod); memset(lph, 0, sizeof lph); memset(lfo_v, 0, sizeof lfo_v);
  for (int t = 0; t < NTRK; t++) { aut_key_step[t] = -1; chv[t] = 1.f; last_f[t] = 0.f; edst[t] = -1; for (int i = 0; i < NLFO; i++) { lfo_on[t][i] = 1; lfo_holdv[t][i] = 0.f; ldst[t][i] = -1; ldx[t][i][0] = ldx[t][i][1] = -1; } }
  memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(rv_b, 0, sizeof rv_b); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
- memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_bi, 0, sizeof rv_bi); memset(rv_lp, 0, sizeof rv_lp); dly_cur = 0.f;
+ memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_bi, 0, sizeof rv_bi); memset(rv_lp, 0, sizeof rv_lp); dly_cur = 0.f; dly_old = 0.f; dly_fade = 0;
 #if WORM_COMB
  memset(comb_buf, 0, sizeof comb_buf); memset(comb_tail, 0, sizeof comb_tail); memset(comb_w, 0, sizeof comb_w); memset(comb_on, 0, sizeof comb_on);   /* .pool не обнуляется */
 #endif
@@ -827,28 +827,43 @@ void worm_synth_render(int16_t *out, int frames) {
   /* ---- delay: tempo-synced fractional tap, smoothed toward the target (no zipper when BPM/TIME moves),
    * второй отвод от того же кольца (время + половина, кламп 2048) — стерео-отскок без второй линии;
    * ОС — через тот же LPF + мягкое насыщение ---- */
-  static const float dtt[5] = {.25f, .5f, .75f, 1.f, 2.f};
-  float tm;   /* XT 0..4 — деления от темпа (как раньше), >=5 — свободное время (worm_delay_free) */
-  if (PP[P_XT] < 5) { tm = 60.f / W.bpm * dtt[PP[P_XT] < 0 ? 0 : PP[P_XT]]; while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f; }
+  float tm;   /* XT 0..9 — деления от темпа (worm_dly_sync, с dotted/triplet), >=10 — свободное время (worm_delay_free) */
+  if (PP[P_XT] < WORM_DLY_SYNC_N) { tm = 60.f / W.bpm * worm_dly_sync[PP[P_XT] < 0 ? 0 : PP[P_XT]]; while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f; }
   else tm = worm_delay_free(PP[P_XT]);
   const float dtgt = tm * (float)WORM_FS < 1.f ? 1.f : tm * (float)WORM_FS;
   const float dfb = fxp(P_XFB) * (1.f / 127.f) * .9f, xmx = fxp(P_XMX) * (1.f / 127.f);
   const float dlpa = fclamp((20.f + fxp(P_XFL) * (1.f / 127.f) * 19000.f) * (PI2 / (float)WORM_FS), .001f, 1.f);
   if (bus_d) { float nrep = dfb > .001f ? fclamp(9.2f / -logf(dfb) + 1.f, 1.f, 40.f) : 1.f; dly_tail = (int)(dtgt * nrep) + 1024; }
   const int run_d = bus_d || dly_tail > 0; if (!bus_d && dly_tail > 0) dly_tail -= bl;
-  if (!bus_d) dly_cur = dtgt; else dly_cur += (dtgt - dly_cur) * .25f;   /* тишина — сразу на цель, игра — плавно */
+  if (!run_d) { dly_cur = dtgt; dly_old = dtgt; dly_fade = 0; }   /* тишина — сразу на цель */
+  else if (fabsf(dtgt - dly_cur) > 1.f) {   /* время уехало (ручка/HOME): кроссфейд отводов на 512 сэмплов вместо скачка позиции — без щелчка */
+   float eff = dly_cur;
+   if (dly_fade > 0) { float a = 1.f - (float)dly_fade * (1.f / 512.f); eff = dly_old + (dly_cur - dly_old) * a; }
+   dly_old = eff; dly_cur = dtgt; dly_fade = 512;
+   if (dly_old == dly_cur) dly_fade = 0;
+  }
   if (run_d) {
    const float spread = dly_cur * .5f < 2048.f ? dly_cur * .5f : 2048.f;
+   const float spread0 = dly_old * .5f < 2048.f ? dly_old * .5f : 2048.f;
+   const int fading = dly_fade > 0;
+   const float fa0 = fading ? 1.f - (float)dly_fade * (1.f / 512.f) : 1.f;
    for (int s = 0; s < bl; s++) {
     float rp = (float)dly_w - dly_cur; if (rp < 0.f) rp += (float)DLY_N;
     int i0 = (int)rp; float fr = rp - (float)i0; float tl = dly_buf[i0] + (dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - dly_buf[i0]) * fr;
     float rq = rp - spread; if (rq < 0.f) rq += (float)DLY_N;
     int j0 = (int)rq; float fq = rq - (float)j0; float tr = dly_buf[j0] + (dly_buf[j0 + 1 >= DLY_N ? 0 : j0 + 1] - dly_buf[j0]) * fq;
+    if (fading) { float a = fa0 + (float)s * (1.f / 512.f); if (a > 1.f) a = 1.f;
+     float rp0 = (float)dly_w - dly_old; if (rp0 < 0.f) rp0 += (float)DLY_N;
+     int i0o = (int)rp0; float fro = rp0 - (float)i0o; float tl0 = dly_buf[i0o] + (dly_buf[i0o + 1 >= DLY_N ? 0 : i0o + 1] - dly_buf[i0o]) * fro;
+     float rq0 = rp0 - spread0; if (rq0 < 0.f) rq0 += (float)DLY_N;
+     int j0o = (int)rq0; float fqo = rq0 - (float)j0o; float tr0 = dly_buf[j0o] + (dly_buf[j0o + 1 >= DLY_N ? 0 : j0o + 1] - dly_buf[j0o]) * fqo;
+     tl = tl0 * (1.f - a) + tl * a; tr = tr0 * (1.f - a) + tr * a; }
     dly_lp += dlpa * ((tl + tr) * .5f - dly_lp);
     float fbv = dfb * dly_lp; fbv *= 1.f / (1.f + .3f * fabsf(fbv));   /* мягкое насыщение ОС: теплее и без самовозбуждения */
     dly_buf[dly_w] = BD[s] + fbv + 1e-18f; if (++dly_w >= DLY_N) dly_w = 0;
     FDL[s] = tl * xmx; FDR[s] = tr * xmx;
    }
+   if (fading) { dly_fade -= bl; if (dly_fade <= 0) { dly_fade = 0; dly_old = dly_cur; } }
   }
   /* ---- chorus ---- */
   const float cbase = (.005f + fxp(P_CDL) * (1.f / 127.f) * .02f) * (float)WORM_FS, cdep = fxp(P_CDP) * (1.f / 127.f) * .008f * (float)WORM_FS, cmx = fxp(P_CMX) * (1.f / 127.f);

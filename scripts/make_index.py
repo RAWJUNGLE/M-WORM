@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "fm1-base" / "web"
 
 PRODUCT = "FM-1_239300"
-VERSION = "1.6"
+VERSION = "1.6.1"
 
 
 def strip_module(src):
@@ -223,6 +223,9 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
         Работает в Chrome или Edge; браузер один раз спросит разрешение на MIDI — разрешите его.</p>
       <p class="small" id="f-direct">Кабель подключайте напрямую к компьютеру, без хабов и адаптеров.</p>
       <p class="small" id="f-warn"><b>Не отключайте USB во время записи.</b></p>
+      <p class="small" id="f-var-h">Версия прошивки:</p>
+      <label class="small"><input type="radio" name="fwvar" id="fwvar-main" value="main" checked> <span id="f-var-main">m-worm.fwsc — COMB-фильтр (без зеркала)</span></label><br>
+      <label class="small"><input type="radio" name="fwvar" id="fwvar-mrr" value="mrr"> <span id="f-var-mrr">m-worm_MRR.fwsc — зеркало экрана (без COMB)</span></label>
       <p><button type="button" id="go" disabled>Установить</button></p>
       <label class="sr" for="bar" style="position:absolute;left:-9999px">Progress</label>
       <progress id="bar" max="100" value="0"></progress>
@@ -335,6 +338,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
 </dialog>
 
 <script type="text/plain" id="fwsc-b64">%%B64%%</script>
+<script type="text/plain" id="fwsc-mrr-b64">%%B64M%%</script>
 <script>
 /*__LIB__*/
 </script>
@@ -416,7 +420,11 @@ var STR = {
     confirmh: "Установить M-WORM " + VERSION + "?",
     confirmt: "Прошивка в FM-1 будет заменена. Сохранённые паттерны и пресеты могут быть потеряны — сначала сохраните важное. Не отключайте кабель, пока страница не напишет «Готово».",
     confirmno: "Отмена", confirmgo: "Установить",
-    "f-pkg": PRODUCT + " · прошивка " + VERSION + " (m-worm.fwsc, с COMB-фильтром) уже в этой странице — скачивать файл не нужно; версия с зеркалом экрана — отдельный файл m-worm_MRR.fwsc",
+    "f-pkg-main": PRODUCT + " · прошивка " + VERSION + " (m-worm.fwsc, с COMB-фильтром) уже в этой странице",
+    "f-pkg-mrr": PRODUCT + " · прошивка " + VERSION + " (m-worm_MRR.fwsc, с зеркалом экрана) — встроена в эту страницу",
+    "f-var-h": "Версия прошивки:",
+    "f-var-main": "m-worm.fwsc — COMB-фильтр (без зеркала)",
+    "f-var-mrr": "m-worm_MRR.fwsc — зеркало экрана (без COMB)",
     start: "Запуск обновления…", verify: "Проверка", loader: "Загрузчик устройства…",
     write: "Запись прошивки", reboot: "Перезапуск", done: "Готово. FM-1 перезапущен с прошивкой " + PRODUCT + ".",
     notfound: "FM-1 не найден. Проверьте кабель (нужен кабель для данных), закройте другие приложения и вкладки, которые используют MIDI, и нажмите «Установить» ещё раз.",
@@ -509,7 +517,11 @@ var STR = {
     confirmh: "Install M-WORM " + VERSION + "?",
     confirmt: "The firmware in the FM-1 will be replaced. Saved patterns and presets may be lost - save anything important first. Do not unplug the cable until the page says Done.",
     confirmno: "Cancel", confirmgo: "Install",
-    "f-pkg": PRODUCT + " - firmware " + VERSION + " (m-worm.fwsc, with COMB filter) is embedded in this page, no file to download; the screen-mirror build is a separate file, m-worm_MRR.fwsc",
+    "f-pkg-main": PRODUCT + " - firmware " + VERSION + " (m-worm.fwsc, with COMB filter) is embedded in this page",
+    "f-pkg-mrr": PRODUCT + " - firmware " + VERSION + " (m-worm_MRR.fwsc, screen mirror) is embedded in this page",
+    "f-var-h": "Firmware variant:",
+    "f-var-main": "m-worm.fwsc — COMB filter (no screen mirror)",
+    "f-var-mrr": "m-worm_MRR.fwsc — screen mirror (no COMB)",
     start: "Starting the update…", verify: "Verifying", loader: "Device loader…",
     write: "Writing firmware", reboot: "Restarting",
     done: "Done. The FM-1 has restarted with firmware " + PRODUCT + ".",
@@ -570,11 +582,12 @@ function render(push){
   if (state.tab === "tables" && window.wtUI) requestAnimationFrame(function(){ window.wtUI.renderAll(); });
   var frame = $("manual-frame"), src = MANUAL_SRC[state.lang];
   if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
-  var ids = ["f-title","f-intro","f-direct","f-pickh","f-pickwhy","confirmh","confirmt","confirmno","confirmgo","f-pkg",
+  var ids = ["f-title","f-intro","f-direct","f-pickh","f-pickwhy","confirmh","confirmt","confirmno","confirmgo","f-var-h","f-var-main","f-var-mrr",
     "ddrop","ex-banks-h","ex-pat-h","ex-import","dbExtract","dbAll","dbBank","dbWrite","dbClear","dbClose",
     "wt-main-h","wt-sub","wt-view-h","wt-openf","wt-slots-h","wtClearSlot","wtDownload","wt-openwpt","wtClearAll","wt-lib-h"];
   ids.forEach(function(id){ var el = $(id); if (el) el.innerHTML = t(id); });
   $("f-warn").innerHTML = t("f-warn");
+  $("f-pkg").innerHTML = t(fwVar === "mrr" ? "f-pkg-mrr" : "f-pkg-main");
   if (!$("go").disabled || !image) $("go").textContent = t("go");
   if (push) history.replaceState(null, "", "#" + state.lang + "/" + state.tab);
 }
@@ -601,20 +614,29 @@ function sayPct(k, pct){ say(t(k) + " " + Math.round(pct) + "%"); }
 function log(s){ var el = $("log"); el.textContent += s + "\n"; el.scrollTop = el.scrollHeight; }
 window.addEventListener("beforeunload", function(e){ if (writing){ e.preventDefault(); e.returnValue = t("leave"); } });
 
-(function loadPkg(){
+var fwVar = "main", pkgCache = {};
+function loadVariant(v){
+  fwVar = v;
   try {
     if (!window.productOf || !window.logicalImage) { sayK("badpkg"); return; }
-    var b64 = $("fwsc-b64").textContent.replace(/\s+/g, "");
-    var bin = atob(b64), pkg = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) pkg[i] = bin.charCodeAt(i);
-    if (productOf(pkg) !== PRODUCT){ sayK("badpkg"); return; }
+    var pkg = pkgCache[v];
+    if (!pkg) {
+      var b64 = $(v === "mrr" ? "fwsc-mrr-b64" : "fwsc-b64").textContent.replace(/\s+/g, "");
+      var bin = atob(b64); pkg = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) pkg[i] = bin.charCodeAt(i);
+      if (productOf(pkg) !== PRODUCT){ sayK("badpkg"); return; }
+      pkgCache[v] = pkg;
+    }
     image = logicalImage(pkg);
     checkUfw(image);
     $("go").disabled = false;
     $("go").textContent = t("go");
-    say("M-WORM " + VERSION + " · " + PRODUCT);
+    say("M-WORM " + VERSION + " · " + PRODUCT + " · " + (v === "mrr" ? "m-worm_MRR.fwsc" : "m-worm.fwsc"));
+    $("f-pkg").innerHTML = t(v === "mrr" ? "f-pkg-mrr" : "f-pkg-main");
   } catch (e){ sayK("badpkg"); }
-})();
+}
+loadVariant("main");
+document.querySelectorAll('input[name="fwvar"]').forEach(function(r){ r.addEventListener("change", function(){ if (r.checked && !writing) loadVariant(r.value); }); });
 
 /* ports the user picked although their names are none of the usual ones (Try) */
 var PICKED = "fm1-ports", picked = [];
@@ -1576,8 +1598,13 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "8c2ff8d2f7f355add386581412f99f767d0bc0e2c8965e01cb9954a5ecfdcc64":
+    if sha != "ac7e25f1c1aaadcac5abff1da08965e40ae4ff8fe87cc669bf67f20838031388":
         print(f"warning: {pkg_path} sha256 is {sha}, expected the embedded release package", file=sys.stderr)
+    mrr_path = ROOT / "m-worm_MRR.fwsc"
+    mrr_raw = mrr_path.read_bytes()
+    mrr_sha = hashlib.sha256(mrr_raw).hexdigest()
+    if mrr_sha != "2cd611eb9539ce184fc0c5acd6084122fc8d244b64420c379db32d4b7b13432c":
+        print(f"warning: {mrr_path} sha256 is {mrr_sha}, expected the embedded mirror package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
     if "</script" in lib.lower():
@@ -1587,7 +1614,8 @@ def main():
             .replace("%%PRODUCT%%", PRODUCT)
             .replace("%%VERSION%%", VERSION)
             .replace("%%SHA256%%", sha)
-            .replace("%%B64%%", base64.b64encode(raw).decode()))
+            .replace("%%B64%%", base64.b64encode(raw).decode())
+            .replace("%%B64M%%", base64.b64encode(mrr_raw).decode()))
     for tok in ("%%", "__LIB__"):
         if tok in html:
             raise SystemExit(f"unreplaced token {tok!r} left in output")

@@ -54,7 +54,7 @@ int      worm_mt_ms10(int pct, float bpm);               /* сдвиг в 0.1 м
  X(WH1,"OFS B2",0,127,64,F_FM,0) X(WF1,"DEL A",0,127,0,F_FM,0) X(WM1,"DEL B",0,127,0,F_FM,0) \
  X(ADW,"D/WET",0,127,76,F_PCT,0) X(ADS,"DIST",0,3,0,F_LIST,L_DIST) X(APAN,"PAN",0,127,64,F_PAN,0) X(AVOL,"VOL",0,127,100,F_NUM,0) X(ADR,"DRIVE",0,127,12,F_NUM,0) \
  X(SDL,"DELAY",0,127,0,F_NUM,0) X(SRV,"REVERB",0,127,0,F_NUM,0) X(SCH,"CHORUS",0,127,0,F_NUM,0) \
- X(XT,"TIME",0,127,1,F_NUM,0) X(XFB,"FDBK",0,127,60,F_NUM,0) X(XFL,"FILT",0,127,50,F_NUM,0) X(XMX,"MIX",0,127,127,F_NUM,0) \
+ X(XT,"TIME",0,127,3,F_NUM,0) X(XFB,"FDBK",0,127,60,F_NUM,0) X(XFL,"FILT",0,127,50,F_NUM,0) X(XMX,"MIX",0,127,127,F_NUM,0) \
  X(RSZ,"SIZE",0,127,50,F_NUM,0) X(RDC,"DECAY",0,127,50,F_NUM,0) X(RDM,"DAMP",0,127,40,F_NUM,0) X(RMX,"MIX",0,127,127,F_NUM,0) \
  X(CRT,"RATE",0,127,16,F_CRT,0) X(CDP,"DEPTH",0,127,50,F_NUM,0) X(CDL,"DELAY",0,127,40,F_NUM,0) X(CMX,"MIX",0,127,127,F_NUM,0) \
  X(TRN,"TRANS",0,127,0,F_NUM,0) \
@@ -272,6 +272,9 @@ void worm_sync_ext_stop(void);         /* 0xFC */
 void worm_sync_ext_continue(void);     /* 0xFB (продолжаем с текущего места, как PLAY) */
 void worm_sync_apply(void);            /* сброс состояния синхронизации после вкл/выкл в меню */
 int  worm_sync_state(void);            /* 0 = OFF, 1 = мастер (шлёт часы), 2 = ведомый (внешние часы) */
+void worm_pat_queue(int m);            /* очередь смены паттерна: применяется в аудио-потоке на границе такта */
+void worm_bank_queue(int b);           /* очередь смены банка (чистый банк при игре): граница такта, аудио-поток */
+int8_t worm_pat_take_result(void);     /* 0 нет, 1 применено, -1 не влезло, -2 банк отложен до STOP */
 void worm_trk_fix(void);   /* старые банки: удалённые алгоритмы -> VA */
 void worm_select_track(int t);   /* выбрать канал: режимы секвенсора (длина/направление/скорость/свинг/страницы) загружаются из канала */
 void worm_trk_reload(void);      /* после загрузки паттерна: W.tr[W.pat] -> рабочая копия W.p (режимы секвенсора и звук), позиции дорожек в границах длины */
@@ -293,7 +296,10 @@ uint32_t worm_beat_phase(void);                  /* beat (quarter) phase 0..0xFF
 float worm_lfo_value(int lfo);                   /* текущее значение LFO выбранной дорожки (-1..1) для отображения */
 float worm_fx_mod(int id);                       /* суммарная LFO-модуляция FX-параметра от всех дорожек (для индикатора) */
 float worm_lfo_rate_free(int v);                 /* свободная скорость LFO (Гц) по SPEED 0..127, с супермедленным низом */
-float worm_delay_free(int v);                    /* свободное время дилея (сек) по TIME 5..127: 10 мс..0.5 с экспонентой */
+float worm_delay_free(int v);                    /* свободное время дилея (сек) по TIME 10..127: 10 мс..0.5 с экспонентой */
+#define WORM_DLY_SYNC_N 10
+#define WORM_DLY_FREE0 10   /* первое свободное значение TIME (0..9 — деления от темпа) */
+extern const float worm_dly_sync[WORM_DLY_SYNC_N];   /* доли четверти: 1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2 */
 extern uint8_t worm_midi_in_map[6];              /* MIDI IN BY CHANNEL: входной канал каждого звукового трека (1..16, 0 = выкл), без повторов */
 extern uint8_t worm_lang_ru;              /* язык UI: 0=EN (по умолчанию), 1=RU; хранится в proj_t.rsv[3] */
 #define LNK_AMPENV 1   /* E3 (AMP OSC2) следует за E0 */

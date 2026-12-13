@@ -29,10 +29,10 @@ SHOTS = ROOT / "screenshots"
 CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\n"
 
 RU = {
-    "title": "M-WORM — руководство пользователя 1.6",
+    "title": "M-WORM — руководство пользователя 1.6.1",
     "hero_old": "Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
     "hero_new": "",
-    "ver": "Версия 1.6 · 13 декабря 2026",
+    "ver": "Версия 1.6.1 · 14 декабря 2026",
     "nav_old": '<a href="#cheat">Шпаргалка</a>',
     "nav_new": '<a href="#cheat">Шпаргалка</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>ДА / НЕТ</span></div></div>',
@@ -64,7 +64,7 @@ RU = {
 """,
     "lfo_add159": """<p><b>DEPTH биполярная</b> (−127…+127): центр 0 — модуляции нет, влево — инверсия; по умолчанию 0, волна по умолчанию TRI. В свободном режиме SPEED внизу шкалы уходит экспонентой до 0.005 Гц (период 200 с) — супермедленные свипы.</p>
 """,
-    "fx_add159": """<p><b>Delay TIME</b>: значения 0–4 — деления от темпа (1/16…1/2), 5 и выше — свободное время 10 мс–0.5 с. Переключение sync/free — нажатием <kbd>HOME</kbd> на странице DELAY (без скачка времени). Эхо стерео (отскок L→R); <b>Reverb</b> — стерео (8 гребёнок), хвост затухает плавно в ноль.</p>
+    "fx_add159": """<p><b>Delay TIME</b>: значения 0–9 — деления от темпа (1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2), 10 и выше — свободное время 10 мс–0.5 с. Переключение sync/free — нажатием <kbd>HOME</kbd> на странице DELAY (без скачка времени). Эхо стерео (отскок L→R); <b>Reverb</b> — стерео (8 гребёнок), хвост затухает плавно в ноль.</p>
 """,
     "env_add1510": """<h3>Экран объединений LINK</h3>
 <p><b>Вход и выход.</b> Двойной короткий клик <kbd>ENV</kbd> открывает экран <b>ENV LINKS</b> (первый клик приводит в меню огибающих). Выход — одиночный клик <kbd>ENV</kbd> обратно в меню огибающих или любая другая кнопка меню. Долгое удержание <kbd>ENV</kbd> по-прежнему листает страницы OSC1 / OSC2 / FREE: LINK открывается только после двух коротких тапов подряд.</p>
@@ -79,14 +79,14 @@ RU = {
 </ul>
 <p><b>Нюансы.</b> Ведомые настройки не удаляются — просто игнорируются, пока линк включён; ведущие (E0, E1, F1) работают как обычно. FREE ENV (E4) линки не затрагивают. Состояние хранится в записи паттерна и переживает SAVE/перезагрузку; в старых банках без линков всё выключено. Экран доступен только на обычных звуковых дорожках: на ударных (FM-DRUM / MD) и MIDI-дорожках кнопка ENV неактивна.</p>
 """,
-    "footer": "M-WORM 1.6 · 13 декабря 2026 · руководство пользователя",
+    "footer": "M-WORM 1.6.1 · 14 декабря 2026 · руководство пользователя",
 }
 
 EN = {
-    "title": "M-WORM — User Manual 1.6",
+    "title": "M-WORM — User Manual 1.6.1",
     "hero_old": "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
     "hero_new": "",
-    "ver": "Version 1.6 · 13 December 2026",
+    "ver": "Version 1.6.1 · 14 December 2026",
     "nav_old": '<a href="#cheat">Shortcuts</a>',
     "nav_new": '<a href="#cheat">Shortcuts</a>',
     "cheat_old": '<kbd>OCT +/−</kbd><span>YES / NO</span></div></div>',
@@ -118,7 +118,7 @@ EN = {
 """,
     "lfo_add159": """<p><b>DEPTH is bipolar</b> (−127…+127): center 0 = no modulation, left = inverted; defaults to 0, WAVE defaults to TRI. In free mode the bottom of SPEED is exponential down to 0.005 Hz (200 s period) for super-slow sweeps.</p>
 """,
-    "fx_add159": """<p><b>Delay TIME</b>: values 0–4 are tempo divisions (1/16…1/2), 5 and up is free time 10 ms–0.5 s. Press <kbd>HOME</kbd> on the DELAY page to toggle sync/free (no time jump). The echo bounces L→R in stereo; <b>Reverb</b> is stereo (8 combs) with a smoothly fading tail.</p>
+    "fx_add159": """<p><b>Delay TIME</b>: values 0–9 are tempo divisions (1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2), 10 and up is free time 10 ms–0.5 s. Press <kbd>HOME</kbd> on the DELAY page to toggle sync/free (no time jump). The echo bounces L→R in stereo; <b>Reverb</b> is stereo (8 combs) with a smoothly fading tail.</p>
 """,
     "env_add1510": """<h3>The LINK screen</h3>
 <p><b>Entry and exit.</b> Double-click <kbd>ENV</kbd> (two short taps) to open the <b>ENV LINKS</b> screen — the first tap lands you in the envelopes menu. To leave, press <kbd>ENV</kbd> once to return to the envelopes menu, or use any other menu button. Holding <kbd>ENV</kbd> still pages through OSC1 / OSC2 / FREE: LINK opens only after two short taps in a row.</p>
@@ -133,7 +133,7 @@ EN = {
 </ul>
 <p><b>Notes.</b> Follower settings are not erased — they are simply ignored while the link is on; the leaders (E0, E1, F1) keep working as usual. FREE ENV (E4) is unaffected. The state lives in the pattern record and survives SAVE/reboot; banks saved before links have them all off. The screen is available on regular audio tracks only: on FM-DRUM / MD and MIDI tracks the ENV button is inactive.</p>
 """,
-    "footer": "M-WORM 1.6 · 13 December 2026 · user manual",
+    "footer": "M-WORM 1.6.1 · 14 December 2026 · user manual",
 }
 
 # Section id -> (text block, marker used to detect an earlier run)
@@ -277,6 +277,12 @@ def apply(path: Path, text: dict) -> None:
     # Version badge: plain bold black text (was white VT323 on the accent background — pale).
     html = html.replace(".ver{display:inline-block;margin-top:18px;font:15px 'VT323',ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;background:var(--acc);color:#fff;padding:3px 12px;border-radius:4px}",
                         ".ver{margin-top:18px;font-weight:700;color:#000}", 1)
+
+    # Delay TIME divisions extended with dotted/triplet (published wording fix).
+    html = html.replace("значения 0–8 — деления от темпа (1/16, 1/12T, 1/8, 1/6T, 3/16, 1/4, 1/2T, 3/8, 1/2), 9 и выше — свободное время 10 мс–0.5 с.",
+                        "значения 0–9 — деления от темпа (1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2), 10 и выше — свободное время 10 мс–0.5 с.", 1)
+    html = html.replace("values 0–8 are tempo divisions (1/16, 1/12T, 1/8, 1/6T, 3/16, 1/4, 1/2T, 3/8, 1/2), 9 and up is free time 10 ms–0.5 s.",
+                        "values 0–9 are tempo divisions (1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2), 10 and up is free time 10 ms–0.5 s.", 1)
 
     # Footer.
     html = re.sub(r"<footer>.*?</footer>", f"<footer>{text['footer']}</footer>", html, count=1)

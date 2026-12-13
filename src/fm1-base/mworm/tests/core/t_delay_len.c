@@ -17,7 +17,7 @@ static int echo_pos(float bpm,int xt){worm_init();W.bpm=bpm;
  /* dry: первые 2000 сэмплов; ищем самый поздний заметный пик после 3000 */
  int dry_end=0;for(int i=0;i<n;i++)if(y[i]>200)dry_end=i;
  (void)mx;return dry_end;}
-int main(){const float bpm=100.f;static const float dtt[5]={.25f,.5f,.75f,1.f,2.f};
- for(int xt=0;xt<5;xt++){float tm=60.f/bpm*dtt[xt];float maxt=27648/44100.f;int halved=0;while(tm>maxt){tm*=.5f;halved++;}
+int main(){const float bpm=100.f;static const float dtt[10]={.25f,1.f/3.f,.375f,.5f,2.f/3.f,.75f,1.f,4.f/3.f,1.5f,2.f};
+ for(int xt=0;xt<10;xt++){float tm=60.f/bpm*dtt[xt];float maxt=27648/44100.f;int halved=0;while(tm>maxt){tm*=.5f;halved++;}
   printf("XT=%d want %.0f samples (halved %dx) last-audible %d\n",xt,tm*44100,halved,echo_pos(bpm,xt));}
  return 0;}

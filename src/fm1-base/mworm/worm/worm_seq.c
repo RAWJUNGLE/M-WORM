@@ -336,9 +336,32 @@ void worm_sync_ext_start(void){if(!(W.sync&1))return;tr_ext=1;worm_play();}
 void worm_sync_ext_stop(void){if(!(W.sync&1))return;tr_ext=1;worm_stop();}
 void worm_sync_ext_continue(void){if(!(W.sync&1))return;tr_ext=1;tr_req=3;}   /* 0xFB: продолжить с текущего места, без сброса */
 int worm_sync_state(void){if(!(W.sync&1))return 0;return sync_slave_now()?2:1;}
+/* Смена паттерна/банка во время игры применяется ЗДЕСЬ, в аудио-потоке, на границе такта и до шагов
+ * этого чанка service(). Раньше распаковка шла из UI-потока (pat_apply_due в worm_ui_lights) с опозданием
+ * до кадра: аудио-поток читал наполовину новый патч/шаги — щелчки, чужие ноты, двойные триггеры на границе. */
+static volatile int8_t pat_pend_a=-1, bank_pend_a=-1;
+static volatile int8_t pat_res_a;   /* 0 нет, 1 применено, -1 не влезло, -2 банк стал грязным к моменту применения — отложен до STOP */
+void worm_pat_queue(int m){pat_pend_a=(int8_t)m;}
+void worm_bank_queue(int b){bank_pend_a=(int8_t)b;}
+int8_t worm_pat_take_result(void){int8_t r=pat_res_a;pat_res_a=0;return r;}
+static void pat_reset_all(void){
+ for(int t=0;t<NTRK;t++)trk_reset(t);
+ for(int k=0;k<NMTRK;k++)worm_midi_reset_track(k);
+ worm_midi_play();
+ for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}
+ arp_reset();W.cur=-1;beat_disp=-1;clk_ph=0.f;}
+static void pat_apply_audio(void){
+ if(bank_pend_a>=0){int b=bank_pend_a;bank_pend_a=-1;
+  if(!worm_store_bank_clean()){pat_res_a=-2;return;}   /* успели намусорить за такт: банк — только после STOP, как грязный */
+  if(worm_store_bank_save(W.bank)==0){W.bank=b;W.slot=0;worm_store_bank_load(b);pat_reset_all();pat_res_a=1;}
+  else pat_res_a=-1;
+  return;}
+ if(pat_pend_a>=0){int m=pat_pend_a;pat_pend_a=-1;
+  if(m==W.slot){pat_res_a=1;return;}
+  if(worm_store_pat_switch(m)==0){pat_reset_all();pat_res_a=1;}else pat_res_a=-1;}}
 static void play_now(void){W.run=1;W.cur_run=1;for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}for(int t=0;t<NTRK;t++)trk_reset(t);worm_midi_play();W.beat_ph=0;beatn=0;W.tick=0;W.cur=-1;clk_pend=1;clk_idx=0;clk_due=NOW+1u+mt_lat();beat_disp=-1;   /* клик 1-й доли — вместе с первой нотой (с задержкой mTime=0) */
  {uint8_t ex=tr_ext;tr_ext=0;if((W.sync&1)&&!ex&&sync_master_now())worm_midi_out(0xFA,0,0);clk_ph=0.f;}}   /* START только когда FM-1 мастер и транспорт не пришёл извне */
-static void stop_now(void){W.run=0;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}   /* отложенные/ретриггер-удары не звучат после STOP */
+static void stop_now(void){W.run=0;pat_pend_a=-1;bank_pend_a=-1;clk_pend=0;beat_disp=-1;W.cur=-1;arp_reset();for(int i=0;i<NPD;i++){PD[i].act=0;PD[i].hit=0;}   /* отложенные/ретриггер-удары не звучат после STOP */
  for(int i=0;i<NVOICE;i++)worm_synth_note_off(i);worm_midi_stop();
  {uint8_t ex=tr_ext;tr_ext=0;if((W.sync&1)&&!ex&&sync_master_now())worm_midi_out(0xFC,0,0);}}   /* STOP только когда FM-1 мастер */
 static void cont_now(void){if(W.run)return;W.run=1;W.cur_run=1;   /* 0xFB: с текущих позиций, без trk_reset */
@@ -374,6 +397,8 @@ static int32_t next_until(void){int32_t m=0x7FFFFFFF,x;
  return m;}
 /* события на границе отрезка: порядок как раньше — (MIDI уже продвинут), отложенные триггеры, арпеджио, шаги дорожек, «немедленные» удары, метроном */
 static void service(int span){
+ {const uint32_t blen=beat_len();   /* граница такта — в конце этого чанка: смену применяем ДО шагов чанка, новый паттерн стартует с шага 1 на дольке 1 */
+  if(W.run&&(pat_pend_a>=0||bank_pend_a>=0)&&(beatn&3u)==3&&W.beat_ph+(uint32_t)span>=blen)pat_apply_audio();}
  for(int i=0;i<NPD;i++)if(PD[i].act&&LATE(PD[i].due))pd_hit(&PD[i]);
  if(W.p[P_ARM]&&arp_n&&arp_set&&LATE(arp_due)){uint32_t ss=arp_ss();arp_tick();arp_due+=ss;if(LATE(arp_due))arp_due=NOW+ss;}
  for(int t=0;t<NTRK;t++)if(run_trk(t)&&LATE(TS[t].due)){int i=TS[t].pos;uint32_t ss=step_samples_t(t);if(!W.mid&&t==W.pat)W.cur=i;

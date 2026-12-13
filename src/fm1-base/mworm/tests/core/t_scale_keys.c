@@ -46,6 +46,15 @@ int main(void)
     U.scr = S_NOTE;
     worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
     CK(K & (1u << 7), "LED: scale highlight back on NOTE TRIG");
+    /* HOME в FX и GLO: карта мьютов (и гамма в FX) не подсвечиваются; в NOTE TRIG — остаются */
+    W.p[P_GSC] = 1; W.p[P_GRT] = 0; U.rec = 0; U.hold_op = 0; U.oct = 0; U.hb = (1u << 8);
+    U.scr = S_FX; worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
+    CK(!(K & (1u << 0)) && !(K & (1u << 7)), "LED: no mute map / scale in FX on HOME");
+    U.scr = S_SET; worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
+    CK(!(K & (1u << 0)), "LED: no mute map in GLO on HOME");
+    U.scr = S_NOTE; worm_ui_lights(&B, &K, &DB, &DK, &BB, &BK);
+    CK(K & (1u << 0), "LED: mute map still lights on NOTE TRIG");
+    U.hb = 0;
     printf(ok ? "SCALE KEYS OK\n" : "SCALE KEYS FAIL\n");
     return !ok;
 }
