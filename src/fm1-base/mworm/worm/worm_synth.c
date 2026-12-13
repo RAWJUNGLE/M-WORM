@@ -96,7 +96,7 @@ static float ET(int v) { float x = v * (1.f / 127.f); return .002f + 5.f * x * x
 static inline float sknee(float x) { float a = fabsf(x); if (a <= .9f) return x; float u = (a - .9f) * 10.f; if (u > 1.f) u = 1.f; a = .9f + .1f * u * (2.f - u); return x < 0.f ? -a : a; }
 static inline float sclip(float x) { x = fclamp(x, -1.f, 1.f); return x * (1.5f - .5f * x * x); }
 /* тап 4 TRACK / FX идёт до мастера и лимитера: дорожка выше 1.0 раньше жёстко срезалась (треск в записи); теперь плавное колено 0.8 -> 1.0 (ниже 0.8 сигнал не тронут) */
-static inline int16_t tap16(float x) { const float a = fabsf(x); if (a > .8f) { float u = (a - .8f) * (1.f / .8f); if (u > 1.f) u = 1.f; x = (x < 0.f ? -1.f : 1.f) * (.8f + .2f * u * (2.f - u)); } return (int16_t)(int)(x * 32767.f); }
+static __attribute__((noinline)) int16_t tap16(float x) { const float a = fabsf(x); if (a > .8f) { float u = (a - .8f) * (1.f / .8f); if (u > 1.f) u = 1.f; x = (x < 0.f ? -1.f : 1.f) * (.8f + .2f * u * (2.f - u)); } return (int16_t)(int)(x * 32767.f); }   /* noinline: одно тело на все вызовы (слот приложения впритык) */
 float worm_lfo_value(int lfo) { int t = W.pat; if (t < 0 || t >= NTRK) t = 0; return lfo >= 0 && lfo < NLFO ? lfo_v[t][lfo] : 0.f; }
 void worm_synth_set_patch(const int16_t *p) { memcpy(PP, p, sizeof PP); }
 void worm_synth_i16(int on) { ms_i16 = on ? 1 : 0; }
@@ -624,9 +624,9 @@ static void voice_run(voice_t *v, int bl, int dst, int vi) {
 }
 
 /* ------------------------------------------------------------------------------------------ FX ---- */
-#define DLY_N 22050                    /* 0.5 s */
-static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur, dly_old; static int dly_tail, dly_fade;
-static __attribute__((noinline)) float dly_tap(float cur, int w){ float rp = (float)w - cur; rp -= (float)DLY_N * floorf(rp / (float)DLY_N); int i0 = (int)rp; float fr = rp - (float)i0; return dly_buf[i0] + (dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - dly_buf[i0]) * fr; }   /* один отвод кольца (нормализация позиции в [0,DLY_N)) */
+#define DLY_N 44104                    /* ~1.0 s int16: те же байты пула, что 22050 float (0.5 с) */
+static WORM_POOL int16_t dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur, dly_old; static int dly_tail, dly_fade;
+static __attribute__((noinline)) float dly_tap(float cur, int w){ float rp = (float)w - cur; rp -= (float)DLY_N * floorf(rp / (float)DLY_N); int i0 = (int)rp; float fr = rp - (float)i0; float a = (float)dly_buf[i0]; return (a + ((float)dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - a) * fr) * (1.f / 32768.f); }   /* один отвод кольца (нормализация позиции в [0,DLY_N)) */
 #define RC0 1116
 #define RC1 1277
 #define RC2 1422
@@ -827,7 +827,9 @@ void worm_synth_render(int16_t *out, int frames) {
 
   /* ---- delay: tempo-synced fractional tap, smoothed toward the target (no zipper when BPM/TIME moves),
    * второй отвод от того же кольца (время + половина, кламп 2048) — стерео-отскок без второй линии;
-   * ОС — через тот же LPF + мягкое насыщение ---- */
+   * ОС — с правого отвода (ping-pong), через тот же LPF + мягкое насыщение.
+   * Кольцо int16: 44104 сэмпла (~1.0 с) в тех же байтах пула, что 0.5 с float — деления 1/4 и 1/2
+   * при типовых BPM не складываются в одно время ---- */
   float tm;   /* XT с LFO-модуляцией (fxp): sync — интерполяция между делениями worm_dly_sync, free — та же экспонента по дробному значению */
   { const float xtf = fxp(P_XT);
     if (xtf < (float)WORM_DLY_SYNC_N) {
@@ -850,8 +852,11 @@ void worm_synth_render(int16_t *out, int frames) {
    if (dly_old == dly_cur) dly_fade = 0;
   }
   if (run_d) {
-   const float spread = dly_cur * .5f < 2048.f ? dly_cur * .5f : 2048.f;
-   const float spread0 = dly_old * .5f < 2048.f ? dly_old * .5f : 2048.f;
+   float spread = dly_cur * .5f < 2048.f ? dly_cur * .5f : 2048.f;
+   float spread0 = dly_old * .5f < 2048.f ? dly_old * .5f : 2048.f;
+   { const float room = (float)(DLY_N - 2) - dly_cur, room0 = (float)(DLY_N - 2) - dly_old;   /* правый отвод не выходит за кольцо: иначе modulo-подстановка читает свежий сигнал вместо эха */
+     if (spread > room) spread = room < 0.f ? 0.f : room;
+     if (spread0 > room0) spread0 = room0 < 0.f ? 0.f : room0; }
    const int fading = dly_fade > 0;
    const float fa0 = fading ? 1.f - (float)dly_fade * (1.f / 512.f) : 1.f;
    for (int s = 0; s < bl; s++) {
@@ -861,7 +866,7 @@ void worm_synth_render(int16_t *out, int frames) {
      tl = tl0 * (1.f - a) + tl * a; tr = tr0 * (1.f - a) + tr * a; }
     dly_lp += dlpa * (tr - dly_lp);   /* ping-pong: ОС — с правого (дальнего) отвода, повторы чередуют L/R */
     float fbv = dfb * dly_lp; fbv *= 1.f / (1.f + .3f * fabsf(fbv));   /* мягкое насыщение ОС: теплее и без самовозбуждения */
-    dly_buf[dly_w] = BD[s] + fbv + 1e-18f; if (++dly_w >= DLY_N) dly_w = 0;
+    dly_buf[dly_w] = tap16(BD[s] + fbv); if (++dly_w >= DLY_N) dly_w = 0;   /* int16-кольцо: мягкий клип на записи, без denormal */
     FDL[s] = tl * xmx; FDR[s] = tr * xmx;
    }
    if (fading) { dly_fade -= bl; if (dly_fade <= 0) { dly_fade = 0; dly_old = dly_cur; } }

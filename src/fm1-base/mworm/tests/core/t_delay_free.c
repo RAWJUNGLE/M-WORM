@@ -62,16 +62,32 @@ int main(void){char b[16];
  CK(fabsf(knob_frac(P_XT, 0.f)) < 1e-6f && fabsf(knob_frac(P_XT, 9.f) - 1.f) < 1e-6f, "knob arc: sync mode spans full arc");
  CK(fabsf(knob_frac(P_XT, 10.f)) < 1e-6f && fabsf(knob_frac(P_XT, 127.f) - 1.f) < 1e-6f && fabsf(knob_frac(P_XT, 68.5f) - .5f) < 1e-6f, "knob arc: free mode spans full arc");
  /* пинг-понг: короткий всплеск шума, повторы чередуют стороны (ОС с правого отвода);
-  * XT=6 (1/4 при 120 BPM -> 0.25 с = 11025 сэмплов, spread 2048) */
+  * XT=6 (1/4 при 120 BPM -> 0.5 с = 22050 сэмплов, spread 2048) */
  worm_store_bank_load(0); worm_synth_init(); worm_select_track(0); U.chan = 0; W.bpm = 120.f;
  wt(P_OW, 5); wt(P_OL, 127); wt(P_SDL, 127); wt(P_SRV, 0); wt(P_SCH, 0);
  wt(P_XMX, 127); wt(P_XFB, 100); wt(P_XFL, 0); wt(P_C0L + 0, 100); wt(P_XT, 6);
  dpos = 0; dprev = 0.f; worm_live_on(69, 100); render_md(2048); worm_live_off(69);
  { double l1, r1, l2, r2;
-   winrms(10000, 2048, &l1, &r1);   /* первое эхо — левый отвод */
-   winrms(25500, 2048, &l2, &r2);   /* четвёртое эхо (2T+2S) — правый отвод */
+   winrms(21500, 2048, &l1, &r1);   /* первое эхо — левый отвод (22050) */
+   winrms(48200, 2048, &l2, &r2);   /* повтор R2 (2T+2S=48196) — правый отвод */
    CK(l1 > r1 * 2.f, "ping-pong: first echo dominates left");
    CK(r2 > l2 * 1.15f, "ping-pong: later echo dominates right"); }
+ /* деления 1/4 и 1/2 не складываются в одно время: буфер ~1 с (44104 int16), без ОС — одно эхо.
+  * Раньше (float 0.5 с) при 120 BPM оба делились на 0.25 с и звучали одинаково */
+ { double e6a, e6b, e9a, e9b;
+   for (int sc = 0; sc < 2; sc++) {
+     worm_store_bank_load(0); worm_synth_init(); worm_select_track(0); U.chan = 0; W.bpm = 120.f;
+     wt(P_OW, 5); wt(P_OL, 127); wt(P_SDL, 127); wt(P_SRV, 0); wt(P_SCH, 0);
+     wt(P_XMX, 127); wt(P_XFB, 0); wt(P_XFL, 0); wt(P_C0L + 0, 100); wt(P_XT, sc ? 9 : 6);
+     dpos = 0; dprev = 0.f; worm_live_on(69, 100); render_md(2048); worm_live_off(69);
+     double ea, eb, l, r;
+     winrms(21000, 4096, &l, &r); ea = l + r;    /* окно эха 1/4 (22050) */
+     winrms(43000, 4096, &l, &r); eb = l + r;    /* окно эха 1/2 (44100) */
+     if (sc) { e9a = ea; e9b = eb; } else { e6a = ea; e6b = eb; }
+   }
+   /* окна сравниваются между сценариями: сухой хвост голоса длинный, абсолютной тишины в окнах нет */
+   CK(e6a > .1 && e6a > e9a * 2.f, "delay 1/4 at 120 BPM echoes at 0.5 s (early window wins in 1/4)");
+   CK(e9b > .1 && e9b > e6b * 2.f, "delay 1/2 at 120 BPM echoes at 1.0 s (late window wins in 1/2)"); }
  /* LFO -> DELAY TIME: время дилея обязано двигаться модуляцией (раньше XT читался из PP без fxp — тишина) */
  { static float lA[44100], lB[44100];
    for (int sc = 0; sc < 2; sc++) {

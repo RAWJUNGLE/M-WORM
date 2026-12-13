@@ -26,5 +26,5 @@ build_variant() {  # $1 = FM1B_MIRROR (0/1), $2 = FM1B_POOL_SPARE, $3 = имя �
 # FM1B_POOL_SPARE: минимальный запас пула, который build.py требует оставить (платформенный рубильник).
 # Зеркало тратит запас почти в ноль, COMB-кольца — тоже заметно; фактический запас виден в логе сборки.
 build_variant 0 3500 m-worm.fwsc
-build_variant 1 440 m-worm_MRR.fwsc
+build_variant 1 432 m-worm_MRR.fwsc
 echo "build_fw: готово — m-worm.fwsc (COMB, без зеркала), m-worm_MRR.fwsc (зеркало, без COMB)"

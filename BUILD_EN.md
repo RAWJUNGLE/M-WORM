@@ -28,7 +28,7 @@ python3 tools/build.py mworm --host
 
 # core regressions
 cd ../..
-./scripts/run_core_tests.sh        # 56 PASS / 0 FAIL / 2 SKIP
+./scripts/run_core_tests.sh        # 58 PASS / 0 FAIL / 2 SKIP
 ```
 
 The `-ffp-contract=off` flag in the tests is required: without it the compiler contracts multiply+add and the PCM reference drifts.
@@ -48,7 +48,7 @@ Output:
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Build figures (m-worm.fwsc, COMB, no mirror): image `579832 B`, RAM `.data+.bss` `98116 / 98304`, pool `340072 / 344064`. Mirror package (m-worm_MRR.fwsc, no COMB): image `581352 B`, RAM `98148 / 98304`, pool `343624 / 344064`. Both packages are builds tested on the device; SHA256 (m-worm.fwsc) `ac7e25f1c1aaadcac5abff1da08965e40ae4ff8fe87cc669bf67f20838031388`, SHA256 (m-worm_MRR.fwsc) `2cd611eb9539ce184fc0c5acd6084122fc8d244b64420c379db32d4b7b13432c`.
+Build figures (m-worm.fwsc, COMB, no mirror): image `578980 B`, RAM `.data+.bss` `98116 / 98304`, pool `340080 / 344064`. Mirror package (m-worm_MRR.fwsc, no COMB): image `580472 B`, RAM `98148 / 98304`, pool `343632 / 344064`. Both packages are builds tested on the device; SHA256 (m-worm.fwsc) `57cf14033d7997f22dcf49c69af33b5f48200c20102b371c146fb0d5ec4b1a2e`, SHA256 (m-worm_MRR.fwsc) `cd0f7601246b6b2c30792e31690e20ff20c0052017e12b8fc39937b41f665a64`.
 
 ## 5. Flashing
 
