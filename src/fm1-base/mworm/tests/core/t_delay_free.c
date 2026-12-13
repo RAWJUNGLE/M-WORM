@@ -8,9 +8,14 @@ int worm_flash_read(uint32_t a,void*b,uint32_t l){(void)a;memset(b,0xFF,l);retur
 int worm_flash_write(uint32_t a,const void*b,uint32_t l){(void)a;(void)b;(void)l;return 0;}
 int worm_flash_erase(uint32_t a,uint32_t l){(void)a;(void)l;return 0;}
 void worm_midi_out(int s,int a,int b){(void)s;(void)a;(void)b;}
-static int16_t dout[256 * 2]; static float dprev;
-static float render_md(uint32_t n){float m = 0.f; uint32_t done = 0; while (done < n) {uint32_t b = n - done; if (b > 256) b = 256; worm_render(dout, (int)b); done += b;
+static int16_t dout[256 * 2]; static float dprev; static uint32_t dpos;
+static float render_md(uint32_t n){float m = 0.f; uint32_t done = 0; while (done < n) {uint32_t b = n - done; if (b > 256) b = 256; worm_render(dout, (int)b); done += b; dpos += b;
  for (int i = 0; i < (int)b; i++) { float l = (float)dout[i * 2] / 32768.f; float d = fabsf(l - dprev); if (d > m) m = d; dprev = l; }} return m;}
+static void winrms(uint32_t at, uint32_t len, double *pl, double *pr){double sl = 0, sr = 0; uint32_t done = 0;
+ if (dpos < at) render_md(at - dpos);
+ while (done < len) { uint32_t b = len - done; if (b > 256) b = 256; worm_render(dout, (int)b); done += b; dpos += b;
+  for (int i = 0; i < (int)b; i++) { double l = dout[i * 2] / 32768.0, r = dout[i * 2 + 1] / 32768.0; sl += l * l; sr += r * r; } }
+ *pl = sqrt(sl / len); *pr = sqrt(sr / len);}
 static int ok=1;
 #define CK(c,m) do{if(!(c)){printf("FAIL %s\n",m);ok=0;}}while(0)
 int main(void){char b[16];
@@ -56,4 +61,31 @@ int main(void){char b[16];
  /* дуга ручки TIME считается внутри текущего режима */
  CK(fabsf(knob_frac(P_XT, 0.f)) < 1e-6f && fabsf(knob_frac(P_XT, 9.f) - 1.f) < 1e-6f, "knob arc: sync mode spans full arc");
  CK(fabsf(knob_frac(P_XT, 10.f)) < 1e-6f && fabsf(knob_frac(P_XT, 127.f) - 1.f) < 1e-6f && fabsf(knob_frac(P_XT, 68.5f) - .5f) < 1e-6f, "knob arc: free mode spans full arc");
+ /* пинг-понг: короткий всплеск шума, повторы чередуют стороны (ОС с правого отвода);
+  * XT=6 (1/4 при 120 BPM -> 0.25 с = 11025 сэмплов, spread 2048) */
+ worm_store_bank_load(0); worm_synth_init(); worm_select_track(0); U.chan = 0; W.bpm = 120.f;
+ wt(P_OW, 5); wt(P_OL, 127); wt(P_SDL, 127); wt(P_SRV, 0); wt(P_SCH, 0);
+ wt(P_XMX, 127); wt(P_XFB, 100); wt(P_XFL, 0); wt(P_C0L + 0, 100); wt(P_XT, 6);
+ dpos = 0; dprev = 0.f; worm_live_on(69, 100); render_md(2048); worm_live_off(69);
+ { double l1, r1, l2, r2;
+   winrms(10000, 2048, &l1, &r1);   /* первое эхо — левый отвод */
+   winrms(25500, 2048, &l2, &r2);   /* четвёртое эхо (2T+2S) — правый отвод */
+   CK(l1 > r1 * 2.f, "ping-pong: first echo dominates left");
+   CK(r2 > l2 * 1.15f, "ping-pong: later echo dominates right"); }
+ /* LFO -> DELAY TIME: время дилея обязано двигаться модуляцией (раньше XT читался из PP без fxp — тишина) */
+ { static float lA[44100], lB[44100];
+   for (int sc = 0; sc < 2; sc++) {
+     worm_store_bank_load(0); worm_synth_init(); worm_select_track(0); U.chan = 0; W.bpm = 120.f;
+     wt(P_OW, 5); wt(P_OL, 127); wt(P_SDL, 127); wt(P_SRV, 0); wt(P_SCH, 0);
+     wt(P_XMX, 127); wt(P_XFB, 0); wt(P_C0L + 0, 100); wt(P_XT, 6);
+     wt(P_L0D, worm_dest_index(P_XT)); wt(P_L0P, sc ? 127 : 0); wt(P_L0S, 60); wt(P_L0W, 0); wt(P_L0M, 0);
+     worm_live_on(69, 100);
+     float *dst = sc ? lB : lA; uint32_t done = 0; int nn = 0;
+     while (done < 44100) { uint32_t b = 44100 - done; if (b > 256) b = 256; worm_render(dout, (int)b); done += b;
+       for (uint32_t i = 0; i < b; i++) dst[nn++] = (float)dout[i * 2] / 32768.f; }
+     worm_live_off(69);
+   }
+   double sd = 0, sa = 0;
+   for (int i = 0; i < 44100; i++) { double d = lB[i] - lA[i]; sd += d * d; sa += (double)lA[i] * lA[i]; }
+   CK(sa > 0 && sqrt(sd / sa) > 0.3, "LFO assigned to DELAY TIME modulates the delay time"); }
  printf(ok?"DELAY FREE OK\n":"DELAY FREE FAIL\n");return !ok;}

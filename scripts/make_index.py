@@ -962,15 +962,15 @@ function mrSoundFail(){ $("mr-sound").textContent = t("mr-audio-none"); setTimeo
 function mrSoundToggle(){
   if (mrAudio){ mrSoundStop(); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ mrSoundFail(); return; }
-  navigator.mediaDevices.getUserMedia({ audio: true }).then(function(){
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function(){
     return navigator.mediaDevices.enumerateDevices();
   }).then(function(list){
     var dev = null;
     list.forEach(function(d){ if (d.kind === "audioinput" && /FM-1|M-WORM/i.test(d.label || "")) dev = d; });
     if (!dev){ mrSoundFail(); return; }
-    return navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: dev.deviceId } } }).then(function(st){
+    return navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: dev.deviceId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function(st){
       var AC = window.AudioContext || window.webkitAudioContext;
-      var ctx = new AC();
+      var ctx; try { ctx = new AC({ latencyHint: "playback" }); } catch (e) { ctx = new AC(); }
       var src = ctx.createMediaStreamSource(st);
       var g = ctx.createGain(); g.gain.value = 1;
       src.connect(g); g.connect(ctx.destination);

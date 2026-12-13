@@ -626,6 +626,7 @@ static void voice_run(voice_t *v, int bl, int dst, int vi) {
 /* ------------------------------------------------------------------------------------------ FX ---- */
 #define DLY_N 22050                    /* 0.5 s */
 static WORM_POOL float dly_buf[DLY_N]; static int dly_w; static float dly_lp, dly_cur, dly_old; static int dly_tail, dly_fade;
+static __attribute__((noinline)) float dly_tap(float cur, int w){ float rp = (float)w - cur; rp -= (float)DLY_N * floorf(rp / (float)DLY_N); int i0 = (int)rp; float fr = rp - (float)i0; return dly_buf[i0] + (dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - dly_buf[i0]) * fr; }   /* один отвод кольца (нормализация позиции в [0,DLY_N)) */
 #define RC0 1116
 #define RC1 1277
 #define RC2 1422
@@ -827,9 +828,15 @@ void worm_synth_render(int16_t *out, int frames) {
   /* ---- delay: tempo-synced fractional tap, smoothed toward the target (no zipper when BPM/TIME moves),
    * второй отвод от того же кольца (время + половина, кламп 2048) — стерео-отскок без второй линии;
    * ОС — через тот же LPF + мягкое насыщение ---- */
-  float tm;   /* XT 0..9 — деления от темпа (worm_dly_sync, с dotted/triplet), >=10 — свободное время (worm_delay_free) */
-  if (PP[P_XT] < WORM_DLY_SYNC_N) { tm = 60.f / W.bpm * worm_dly_sync[PP[P_XT] < 0 ? 0 : PP[P_XT]]; while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f; }
-  else tm = worm_delay_free(PP[P_XT]);
+  float tm;   /* XT с LFO-модуляцией (fxp): sync — интерполяция между делениями worm_dly_sync, free — та же экспонента по дробному значению */
+  { const float xtf = fxp(P_XT);
+    if (xtf < (float)WORM_DLY_SYNC_N) {
+      float xi = xtf < 0.f ? 0.f : xtf;
+      int i0 = (int)xi; if (i0 > WORM_DLY_SYNC_N - 2) i0 = WORM_DLY_SYNC_N - 2;
+      float fr = xi - (float)i0; if (fr < 0.f) fr = 0.f; if (fr > 1.f) fr = 1.f;
+      tm = 60.f / W.bpm * (worm_dly_sync[i0] + (worm_dly_sync[i0 + 1] - worm_dly_sync[i0]) * fr);
+      while (tm > (float)(DLY_N - 2) * (1.f / (float)WORM_FS)) tm *= .5f;
+    } else tm = worm_delay_free((int)(xtf + .5f)); }
   const float dtgt = tm * (float)WORM_FS < 1.f ? 1.f : tm * (float)WORM_FS;
   const float dfb = fxp(P_XFB) * (1.f / 127.f) * .9f, xmx = fxp(P_XMX) * (1.f / 127.f);
   const float dlpa = fclamp((20.f + fxp(P_XFL) * (1.f / 127.f) * 19000.f) * (PI2 / (float)WORM_FS), .001f, 1.f);
@@ -848,17 +855,11 @@ void worm_synth_render(int16_t *out, int frames) {
    const int fading = dly_fade > 0;
    const float fa0 = fading ? 1.f - (float)dly_fade * (1.f / 512.f) : 1.f;
    for (int s = 0; s < bl; s++) {
-    float rp = (float)dly_w - dly_cur; if (rp < 0.f) rp += (float)DLY_N;
-    int i0 = (int)rp; float fr = rp - (float)i0; float tl = dly_buf[i0] + (dly_buf[i0 + 1 >= DLY_N ? 0 : i0 + 1] - dly_buf[i0]) * fr;
-    float rq = rp - spread; if (rq < 0.f) rq += (float)DLY_N;
-    int j0 = (int)rq; float fq = rq - (float)j0; float tr = dly_buf[j0] + (dly_buf[j0 + 1 >= DLY_N ? 0 : j0 + 1] - dly_buf[j0]) * fq;
+    float tl = dly_tap(dly_cur, dly_w), tr = dly_tap(dly_cur + spread, dly_w);
     if (fading) { float a = fa0 + (float)s * (1.f / 512.f); if (a > 1.f) a = 1.f;
-     float rp0 = (float)dly_w - dly_old; if (rp0 < 0.f) rp0 += (float)DLY_N;
-     int i0o = (int)rp0; float fro = rp0 - (float)i0o; float tl0 = dly_buf[i0o] + (dly_buf[i0o + 1 >= DLY_N ? 0 : i0o + 1] - dly_buf[i0o]) * fro;
-     float rq0 = rp0 - spread0; if (rq0 < 0.f) rq0 += (float)DLY_N;
-     int j0o = (int)rq0; float fqo = rq0 - (float)j0o; float tr0 = dly_buf[j0o] + (dly_buf[j0o + 1 >= DLY_N ? 0 : j0o + 1] - dly_buf[j0o]) * fqo;
+     float tl0 = dly_tap(dly_old, dly_w), tr0 = dly_tap(dly_old + spread0, dly_w);
      tl = tl0 * (1.f - a) + tl * a; tr = tr0 * (1.f - a) + tr * a; }
-    dly_lp += dlpa * ((tl + tr) * .5f - dly_lp);
+    dly_lp += dlpa * (tr - dly_lp);   /* ping-pong: ОС — с правого (дальнего) отвода, повторы чередуют L/R */
     float fbv = dfb * dly_lp; fbv *= 1.f / (1.f + .3f * fabsf(fbv));   /* мягкое насыщение ОС: теплее и без самовозбуждения */
     dly_buf[dly_w] = BD[s] + fbv + 1e-18f; if (++dly_w >= DLY_N) dly_w = 0;
     FDL[s] = tl * xmx; FDR[s] = tr * xmx;

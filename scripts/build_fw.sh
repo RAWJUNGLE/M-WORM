@@ -14,7 +14,11 @@ cd "$ROOT/src/fm1-base"
 
 build_variant() {  # $1 = FM1B_MIRROR (0/1), $2 = FM1B_POOL_SPARE, $3 = имя файла в корне репозитория
   echo "=== build_fw: mirror=$1 -> $3"
-  FM1B_MIRROR=$1 FM1B_POOL_SPARE=$2 JIELI_TOOLCHAIN="$TC" "$PY" tools/build.py mworm --sdk "$SDK" 2>&1 | grep -E "^  ok|parts|package|FAIL|error" || true
+  if ! FM1B_MIRROR=$1 FM1B_POOL_SPARE=$2 JIELI_TOOLCHAIN="$TC" "$PY" tools/build.py mworm --sdk "$SDK" > /tmp/build_fw.log 2>&1; then
+    grep -E "FAIL|error|Error|cannot" /tmp/build_fw.log | head -20
+    echo "build_fw: сборка $3 провалена — старый файл не трогаю" >&2; exit 1
+  fi
+  grep -E "^  ok|package" /tmp/build_fw.log || true
   cp mworm/build/m-worm.fwsc "$ROOT/$3"
   echo "== $3: $(shasum -a 256 "$ROOT/$3" | cut -c1-16)…"
 }
