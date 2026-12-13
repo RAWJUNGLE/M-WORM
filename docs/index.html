@@ -223,6 +223,7 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
       <div class="mr-bar">
         <button type="button" id="mr-connect">Подключить</button>
         <button type="button" class="secondary" id="mr-shot">Скриншот</button>
+        <button type="button" class="secondary" id="mr-sound">Включить звук</button>
       </div>
       <p class="mr-note" id="mr-note">Экран FM-1 в реальном времени. Нужна прошивка M-WORM 1.6.1 файлом m-worm_MRR.fwsc — с зеркалом экрана (вшитая сюда прошивка — m-worm.fwsc, без зеркала, но с COMB-фильтром).</p>
     </div>
@@ -997,6 +998,7 @@ var STR = {
     "mr-connect": "Подключить", "mr-shot": "Скриншот", "mr-on": "Подключено",
     "mr-ing": "Подключаю…", "mr-none": "Нет FM-1", "mr-denied": "Разрешите MIDI",
     "mr-nomidi": "Нет Web MIDI", "mr-noreply": "Нет ответа",
+    "mr-sound-on": "Включить звук", "mr-sound-off": "Выключить звук", "mr-audio-none": "Аудиоустройство FM-1 не найдено (USB-режим AUDIO + MIDI?)",
     "mr-note": "Экран FM-1 в реальном времени. Нужна прошивка M-WORM " + VERSION + " файлом m-worm_MRR.fwsc — с зеркалом экрана (вшитая сюда — m-worm.fwsc, без зеркала, но с COMB-фильтром).",
     "f-title": "Прошивка M-WORM " + VERSION,
     "f-intro": "Подключите FM-1 по USB (нужен кабель для данных) и нажмите «Установить». Работает в Chrome или Edge; браузер один раз спросит разрешение на MIDI — разрешите его.",
@@ -1094,6 +1096,7 @@ var STR = {
     "mr-connect": "Connect", "mr-shot": "Screenshot", "mr-on": "Connected",
     "mr-ing": "Connecting…", "mr-none": "No FM-1", "mr-denied": "Allow MIDI",
     "mr-nomidi": "No Web MIDI", "mr-noreply": "No reply",
+    "mr-sound-on": "Turn sound on", "mr-sound-off": "Turn sound off", "mr-audio-none": "FM-1 audio device not found (USB mode AUDIO + MIDI?)",
     "mr-note": "The FM-1 screen in real time. Needs M-WORM " + VERSION + " as the m-worm_MRR.fwsc package (screen-mirror build; the package embedded here is m-worm.fwsc — no mirror, but with the COMB filter).",
     "f-title": "Install M-WORM " + VERSION,
     "f-intro": "Connect the FM-1 by USB (a data cable) and press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.",
@@ -1429,6 +1432,7 @@ function mrLabel(){
   $("mr-connect").textContent = t(mrBtnKey);
   $("mr-shot").textContent = t("mr-shot");
   $("mr-note").textContent = t("mr-note");
+  mrSoundLabel();
 }
 var mrMirror = mrCreateMirror({
   rect: function(x, y, w, h){
@@ -1533,6 +1537,39 @@ $("mr-shot").addEventListener("click", function(){
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
   });
 });
+/* ---- mirror sound: FM-1 USB audio into the page, toggle button ---- */
+var mrAudio = null;
+function mrSoundLabel(){ $("mr-sound").textContent = t(mrAudio ? "mr-sound-off" : "mr-sound-on"); }
+function mrSoundStop(){
+  if (!mrAudio) return;
+  try { mrAudio.stream.getTracks().forEach(function(tr){ tr.stop(); }); } catch (e) {}
+  try { mrAudio.ctx.close(); } catch (e) {}
+  mrAudio = null; mrSoundLabel();
+}
+function mrSoundFail(){ $("mr-sound").textContent = t("mr-audio-none"); setTimeout(mrSoundLabel, 3500); }
+function mrSoundToggle(){
+  if (mrAudio){ mrSoundStop(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ mrSoundFail(); return; }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function(){
+    return navigator.mediaDevices.enumerateDevices();
+  }).then(function(list){
+    var dev = null;
+    list.forEach(function(d){ if (d.kind === "audioinput" && /FM-1|M-WORM/i.test(d.label || "")) dev = d; });
+    if (!dev){ mrSoundFail(); return; }
+    return navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: dev.deviceId } } }).then(function(st){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      var ctx = new AC();
+      var src = ctx.createMediaStreamSource(st);
+      var g = ctx.createGain(); g.gain.value = 1;
+      src.connect(g); g.connect(ctx.destination);
+      mrAudio = { stream: st, ctx: ctx, gain: g };
+      if (ctx.state === "suspended") ctx.resume();
+      st.getTracks().forEach(function(tr){ tr.addEventListener("ended", mrSoundStop); });
+      mrSoundLabel();
+    });
+  }).catch(function(){ mrSoundFail(); });
+}
+$("mr-sound").addEventListener("click", mrSoundToggle);
 setInterval(function(){
   if (!mrOn || !mrOut) return;
   if (Date.now() - mrLastHeard > 4000){
