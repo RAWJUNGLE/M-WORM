@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SHOTS = ROOT / "screenshots"
 
-CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\ntable.keys{width:100%;border-collapse:separate;border-spacing:0 6px;margin:4px 0 14px}table.keys td{padding:7px 12px;background:var(--code);border:0}table.keys td:first-child{width:210px;border-radius:8px 0 0 8px;white-space:nowrap}table.keys td:last-child{border-radius:0 8px 8px 0;font-size:15px}table.keys kbd{font-size:.95em}\n@page{margin:12mm}\n"
+CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\ntable.keys{width:100%;border-collapse:separate;border-spacing:0 6px;margin:4px 0 14px}table.keys td{padding:7px 12px;background:var(--code);border:0}table.keys td:first-child{width:210px;border-radius:8px 0 0 8px;white-space:nowrap}table.keys td:last-child{border-radius:0 8px 8px 0;font-size:15px}table.keys kbd{font-size:.95em}\n@page{margin:12mm}\n@media print{body{background:#fff}nav{display:none}.hero{background:#fff;color:#000;border-bottom:2px solid #000}.hero img{display:block}.hero h1 span{color:#000}.wrap{display:block;max-width:none}section{break-inside:auto;border:0;padding:0 0 10px;margin:0 0 16px;background:transparent}h2,h3{break-after:avoid}p,li{orphans:3;widows:3}figure,.shots,table.keys{break-inside:avoid}.shots img{width:100%;height:auto}img{max-width:100%}}\n"
 
 RU = {
     "title": "M-WORM — руководство пользователя 1.6.1",
@@ -1343,7 +1343,7 @@ def apply(path: Path, text: dict) -> None:
         html = re.sub(r'<section id="%s">.*?</section>' % sid, "", html, flags=re.S)
     if 'href="#ui"' not in html and text["nav_old"] in html:
         html = html.replace(text["nav_old"], text["nav_new"], 1)
-    if "@page{" not in html:
+    if "orphans:3" not in html:
         html = html.replace("</style>", CSS_EXTRA + "</style>", 1)
 
     # Cheat sheet: owner rewrite — the whole #cheat body comes from text["cheat_html"] (header kept).
