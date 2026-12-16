@@ -1440,6 +1440,26 @@ def apply(path: Path, text: dict) -> None:
                         "values 0–9 are tempo divisions (1/16, 1/12T, 1/16., 1/8, 1/6T, 1/8., 1/4, 1/2T, 1/4., 1/2), 10 and up is free time 10 ms–0.5 s.", 1)
 
     # Footer.
+    # Acknowledgements (owner, 2026-12-16): last section before the footer, both languages.
+    if "Большая благодарность за помощь" not in html and "Special thanks for your help" not in html:
+        if "руководство" in text["footer"]:
+            _ack = ('<section id="thanks"><header><span class="tag tagbtn">THANKS</span><h2>Благодарности</h2></header>'
+                    '<p>Большая благодарность за помощь:</p><ul>'
+                    '<li>Иван Белый</li><li>Тимур Нутфуллин</li><li>Александр Крашенинников</li>'
+                    '<li>Дмитрий Муравьев</li><li>Артемий Палыч</li></ul></section>')
+        else:
+            _ack = ('<section id="thanks"><header><span class="tag tagbtn">THANKS</span><h2>Acknowledgements</h2></header>'
+                    '<p>Special thanks for your help to:</p><ul>'
+                    '<li>Ivan Bely</li><li>Timur Nutfullin</li><li>Alexander Krasheninnikov</li>'
+                    '<li>Dmitry Muravyov</li><li>Artemy Palych</li></ul></section>')
+        # Insert before the footer when one exists, else before </main>.
+        _fi = html.find("<footer>")
+        if _fi >= 0:
+            html = html[:_fi] + _ack + html[_fi:]
+        elif "</main>" in html:
+            html = html.replace("</main>", _ack + "</main>", 1)
+        else:
+            html = html.replace("</body>", _ack + "</body>", 1)
     html = re.sub(r"<footer>.*?</footer>", f"<footer>{text['footer']}</footer>", html, count=1)
     if "<footer>" not in html:
         html = html.replace("</main>", f"<footer>{text['footer']}</footer></main>", 1)
