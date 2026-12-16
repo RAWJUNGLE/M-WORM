@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
 SHOTS = ROOT / "screenshots"
 
-CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\ntable.keys{width:100%;border-collapse:separate;border-spacing:0 6px;margin:4px 0 14px}table.keys td{padding:7px 12px;background:var(--code);border:0}table.keys td:first-child{width:210px;border-radius:8px 0 0 8px;white-space:nowrap}table.keys td:last-child{border-radius:0 8px 8px 0;font-size:15px}table.keys kbd{font-size:.95em}\n@page{margin:12mm}\n@media print{body{background:#fff}nav{display:none}.hero{background:#fff;color:#000;border-bottom:2px solid #000}.hero img{display:block}.hero h1 span{color:#000}.wrap{display:block;max-width:none}section{break-inside:auto;border:0;padding:0 0 10px;margin:0 0 16px;background:transparent}h2,h3{break-after:avoid}p,li{orphans:3;widows:3}figure,.shots,table.keys{break-inside:avoid}.shots img{width:100%;height:auto}img{max-width:100%}}\n"
+CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\ntable.keys{width:100%;border-collapse:separate;border-spacing:0 6px;margin:4px 0 14px}table.keys td{padding:7px 12px;background:var(--code);border:0}table.keys td:first-child{width:210px;border-radius:8px 0 0 8px;white-space:nowrap}table.keys td:last-child{border-radius:0 8px 8px 0;font-size:15px}table.keys kbd{font-size:.95em}\nsection header{justify-content:flex-start}section header h2{margin-left:12px}\n@page{margin:12mm}\n@media print{body{background:#fff}nav{display:none}.hero{background:#fff;color:#000;border-bottom:2px solid #000}.hero img{display:block}.hero h1 span{color:#000}.wrap{display:block;max-width:none}section{break-inside:auto;border:0;padding:0 0 10px;margin:0 0 16px;background:transparent}h2,h3{break-after:avoid}p,li{orphans:3;widows:3}figure,.shots,table.keys{break-inside:avoid}.shots img{width:100%;height:auto}img{max-width:100%}}\n"
 
 RU = {
     "title": "M-WORM — руководство пользователя 1.6.1",
@@ -65,7 +65,7 @@ RU = {
 <h3>Действия одной кнопкой</h3>
 <table class="keys">
 <tr><td><kbd>OCT +/−</kbd></td><td>ДА / НЕТ</td></tr>
-<tr><td><kbd>REC (удержание, не в REC)</kbd></td><td>Запись на лету</td></tr>
+<tr><td><kbd>REC (удержание, не в режиме секвенсора)</kbd></td><td>Запись на лету</td></tr>
 <tr><td><kbd>OP6</kbd></td><td>Копировать</td></tr>
 <tr><td><kbd>PIT</kbd></td><td>Вставить</td></tr>
 <tr><td><kbd>GLO2</kbd></td><td>Очистить</td></tr>
@@ -678,7 +678,7 @@ EN = {
 <h3>One-button actions</h3>
 <table class="keys">
 <tr><td><kbd>OCT +/−</kbd></td><td>YES / NO</td></tr>
-<tr><td><kbd>REC (hold, outside REC)</kbd></td><td>Live Record</td></tr>
+<tr><td><kbd>REC (hold, outside sequencer mode)</kbd></td><td>Live Record</td></tr>
 <tr><td><kbd>OP6</kbd></td><td>Copy</td></tr>
 <tr><td><kbd>PIT</kbd></td><td>Paste</td></tr>
 <tr><td><kbd>GLO2</kbd></td><td>Clear</td></tr>
@@ -1343,8 +1343,11 @@ def apply(path: Path, text: dict) -> None:
         html = re.sub(r'<section id="%s">.*?</section>' % sid, "", html, flags=re.S)
     if 'href="#ui"' not in html and text["nav_old"] in html:
         html = html.replace(text["nav_old"], text["nav_new"], 1)
-    if "orphans:3" not in html:
+    if "header h2{margin-left" not in html:
         html = html.replace("</style>", CSS_EXTRA + "</style>", 1)
+    # Button-next-to-title must win over any earlier section-header rule in the file.
+    html = re.sub(r'<style id="hdrbtn">.*?</style>', '', html, flags=re.S)
+    html = html.replace("</head>", '<style id="hdrbtn">section header{justify-content:flex-start}section header h2{margin-left:12px}</style></head>', 1)
 
     # Cheat sheet: owner rewrite — the whole #cheat body comes from text["cheat_html"] (header kept).
     _cs, _ce = section_bounds(html, "cheat")
@@ -1416,6 +1419,11 @@ def apply(path: Path, text: dict) -> None:
     # Footer page strip is steady now (no blinking playhead): fix the already-published wording.
     html = html.replace("бегунок мигает, черта — редактируемая", "весь квадрат залит — текущая страница, черта — редактируемая")
     html = html.replace("blinking playhead, underline — edited page", "solid fill — current page, underline — edited page")
+
+    # Section headers (owner, 2026-12-16): the button tag goes BEFORE the title.
+    def _hdr_swap(m):
+        return f'<span class="tag tagbtn">{m.group(2)}</span><h2>{m.group(1)}</h2>'
+    html = re.sub(r'<h2>(.*?)</h2><span class="?tag"?>(.*?)</span>', _hdr_swap, html)
 
     # IN ROUTE: канал строки меняет K4, не SELECT (формулировка в уже опубликованном HTML).
     html = html.replace("SELECT листает каналы", "ручка K4 листает каналы", 1)
