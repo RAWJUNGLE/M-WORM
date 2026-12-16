@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Build docs/index.html: one file with a language choice (RU/EN), then two tabs --
-the manual (iframe) and a firmware installer that flashes the embedded release package
-itself over Web MIDI. The flashing libraries (web/fm1ports.js, fm1pkg.js, fm1ota.js)
-are inlined verbatim (module syntax stripped, exactly as tools/make_site.py does);
-nothing in them is changed. The package bytes come from the repository root m-worm.fwsc.
+"""Build docs/index.html: ONE complex file (RU/EN) with five tabs in one line --
+Manual (embedded manuals, blob iframe) + FW Updater (flashes the embedded release
+package over Web MIDI) + Mirror (live screen) + WT Edit (wavetable editor) +
+Bank Edit (bank/pattern exchanger). The manual HTML (docs/MANUAL_RU|EN.html, built
+by scripts/update_manuals.py) is embedded whole, so the tab can never go stale
+separately from the standalone manual pages. The flashing libraries
+(web/fm1ports.js, fm1pkg.js, fm1ota.js) are inlined verbatim (module syntax
+stripped, exactly as tools/make_site.py does); nothing in them is changed.
+The package bytes come from the repository root m-worm.fwsc / m-worm_MRR.fwsc.
 """
 import base64
 import hashlib
@@ -202,10 +206,10 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
     <a class="brand" href="#" onclick="return false">M<b>-</b>WORM<small>%%VERSION%%</small></a>
     <nav class="tabs" aria-label="M-WORM">
       <button type="button" data-tab="manual" id="tab-manual">Руководство</button>
-      <button type="button" data-tab="flash" id="tab-flash">Прошивка</button>
-      <button type="button" data-tab="mirror" id="tab-mirror">Зеркало</button>
-      <button type="button" data-tab="tables" id="tab-tables">Таблицы</button>
-      <button type="button" data-tab="exch" id="tab-exch">Обменник</button>
+      <button type="button" data-tab="flash" id="tab-flash">FW Updater</button>
+      <button type="button" data-tab="mirror" id="tab-mirror">Mirror</button>
+      <button type="button" data-tab="tables" id="tab-tables">WT Edit</button>
+      <button type="button" data-tab="exch" id="tab-exch">Bank Edit</button>
     </nav>
     <span class="spacer"></span>
     <button type="button" class="langback" id="langback">Русский · English</button>
@@ -349,8 +353,8 @@ dialog button.primary{background:var(--acc);border-color:var(--acc);color:#10101
 var PRODUCT = "%%PRODUCT%%", VERSION = "%%VERSION%%", SHA256 = "%%SHA256%%";
 var STR = {
   ru: {
-    manual: "Руководство", flash: "Прошивка", mirror: "Зеркало",
-    tables: "Таблицы", exch: "Обменник",
+    manual: "Руководство", flash: "FW Updater", mirror: "Mirror",
+    tables: "WT Edit", exch: "Bank Edit",
     "ddrop": "Перетащите сюда BANK_*.WPB (или .pat для вставки) — либо нажмите, чтобы выбрать файлы",
     "ex-banks-h": "Банки", "ex-pat-h": "Паттерн", "ex-import": "Вставить паттерн",
     "dbExtract": "Скачать паттерн", "dbAll": "Извлечь всё", "dbBank": "Скачать банк",
@@ -447,8 +451,8 @@ var STR = {
     pickempty: "Других портов не видно."
   },
   en: {
-    manual: "Manual", flash: "Firmware", mirror: "Screen",
-    tables: "Tables", exch: "Exchanger",
+    manual: "Manual", flash: "FW Updater", mirror: "Mirror",
+    tables: "WT Edit", exch: "Bank Edit",
     "ddrop": "Drag BANK_*.WPB files here (or .pat to insert) — or click to choose files",
     "ex-banks-h": "Banks", "ex-pat-h": "Pattern", "ex-import": "Insert pattern",
     "dbExtract": "Download pattern", "dbAll": "Extract all", "dbBank": "Download bank",
@@ -547,6 +551,7 @@ var STR = {
   }
 };
 var MANUAL_SRC = { ru: "MANUAL_RU.html", en: "MANUAL_EN.html" };
+var %%MANUALBLOB%%   /* embedded manuals (data URLs from make_index.main) — one complex file, no stale copies */
 var state = { lang: null, tab: "manual" };
 var $ = function(id){ return document.getElementById(id); };
 function t(k){ var s = STR[state.lang] || STR.ru; return (k in s) ? s[k] : k; }
@@ -583,7 +588,7 @@ function render(push){
   mrStopIfAway();
   mrLabel();
   if (state.tab === "tables" && window.wtUI) requestAnimationFrame(function(){ window.wtUI.renderAll(); });
-  var frame = $("manual-frame"), src = MANUAL_SRC[state.lang];
+  var frame = $("manual-frame"), src = MANUAL_BLOB[state.lang] || MANUAL_SRC[state.lang];
   if (frame.getAttribute("src") !== src) frame.setAttribute("src", src);
   var ids = ["f-title","f-intro","f-direct","f-pickh","f-pickwhy","confirmh","confirmt","confirmno","confirmgo","f-var-h","f-var-main","f-var-mrr",
     "ddrop","ex-banks-h","ex-pat-h","ex-import","dbExtract","dbAll","dbBank","dbWrite","dbClear","dbClose",
@@ -1646,11 +1651,17 @@ def main():
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))
     if "</script" in lib.lower():
         raise SystemExit("library contains </script>: cannot inline verbatim")
+    # Embedded manuals: base64 so the tab always matches docs/MANUAL_*.html exactly.
+    man_ru = (ROOT / "docs" / "MANUAL_RU.html").read_bytes()
+    man_en = (ROOT / "docs" / "MANUAL_EN.html").read_bytes()
+    man_js = ('MANUAL_BLOB={ru:"data:text/html;base64,' + base64.b64encode(man_ru).decode() +
+              '",en:"data:text/html;base64,' + base64.b64encode(man_en).decode() + '"};')
     html = (TEMPLATE
             .replace("/*__LIB__*/", lib)
             .replace("%%PRODUCT%%", PRODUCT)
             .replace("%%VERSION%%", VERSION)
             .replace("%%SHA256%%", sha)
+            .replace("%%MANUALBLOB%%", man_js)
             .replace("%%B64%%", base64.b64encode(raw).decode())
             .replace("%%B64M%%", base64.b64encode(mrr_raw).decode()))
     for tok in ("%%", "__LIB__"):
