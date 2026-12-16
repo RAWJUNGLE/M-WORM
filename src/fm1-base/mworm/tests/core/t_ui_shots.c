@@ -43,6 +43,14 @@ int main(void)
     W.p[P_OA] = ALGO_FM; worm_fm_defaults(W.p); for (int t = 0; t < 7; t++) { char nm[32]; sc(S_OSC, t); sprintf(nm, "09_FM_tab%d", t + 1); shot(nm); }
     W.p[P_OA] = ALGO_FD; W.p[P_OW] = 0; worm_drum_defaults(ALGO_FD, W.p); for (int t = 0; t < 3; t++) { char nm[40]; sc(S_OSC, t); sprintf(nm, "01_OSC_FMDRUM_tab%d", t + 1); shot(nm); }
     W.p[P_OA] = ALGO_MD; W.p[P_OW] = 0; worm_drum_defaults(ALGO_MD, W.p); for (int t = 0; t < 3; t++) { char nm[40]; sc(S_OSC, t); sprintf(nm, "01_OSC_MD_tab%d", t + 1); shot(nm); }
+    /* каждая модель ударных — все 3 страницы (в мануле: кадр перед абзацем своей страницы) */
+    { static const char *FDN[7] = {"bd", "sd", "tom", "clap", "rim", "cowb", "cymb"};
+      for (int mdl = 0; mdl < 7; mdl++) { W.p[P_OA] = ALGO_FD; worm_drum_model(ALGO_FD, W.p, mdl);
+        for (int t = 0; t < 3; t++) { char nm[48]; sc(S_OSC, t); sprintf(nm, "drum_fd_%s_tab%d", FDN[mdl], t + 1); shot(nm); } }
+      static const char *MDN[12] = {"bd", "sd", "xt", "xc", "rs", "cp", "cl", "cb", "ch", "oh", "cy", "ma"};
+      for (int mdl = 0; mdl < 12; mdl++) { W.p[P_OA] = ALGO_MD; worm_drum_model(ALGO_MD, W.p, mdl);
+        for (int t = 0; t < 3; t++) { char nm[48]; sc(S_OSC, t); sprintf(nm, "drum_md_%s_tab%d", MDN[mdl], t + 1); shot(nm); } }
+      W.p[P_OA] = ALGO_FD; worm_drum_defaults(ALGO_FD, W.p); }
     W.p[P_OA] = ALGO_VA; sc(S_ALG, 0); shot("17_ALGORITHM_tab1");
     W.p[P_OA] = ALGO_VA; W.p[P_OW] = 2;
 
@@ -72,8 +80,18 @@ int main(void)
     sc(S_ALG, 0); shot("28_LANG_ALG_tab1");
     W.tr[1].len = 12; sc(S_GRIDSZ, 0); shot("28_LANG_GRIDSZ_tab1"); W.tr[1].len = 16;
     worm_lang_ru = prev_lang; }
-    for (int l = 0; l < NLFO; l++) { char nm[32]; U.lfo = l; W.p[P_L0D + l * 9 + 3] = l; W.p[P_L0D + l * 9 + 1] = 20 + l * 12; W.p[P_L0D + l * 9 + 2] = 30 + l * 15; sc(S_LFO, l); sprintf(nm, "04_LFO_tab%d", l + 1); shot(nm); }
+    /* у каждого ЛФО своя волна/скорость/глубина, чтобы кадры различались */
+    { static const int LW_[4] = {1, 3, 5, 2}; /* SIN, SAW, EXP, SQR */
+      for (int l = 0; l < NLFO; l++) { char nm[32]; U.lfo = l; W.p[P_L0D + l * 9 + 0] = worm_dest_index(P_F1C); W.p[P_L0D + l * 9 + 3] = LW_[l]; W.p[P_L0D + l * 9 + 1] = 20 + l * 14; W.p[P_L0D + l * 9 + 2] = 30 + l * 18; sc(S_LFO, l); sprintf(nm, "04_LFO_tab%d", l + 1); shot(nm); } }
     U.lfo = 0;
+    /* LFO рабочие состояния: DEST-список, HOME-экран (MODE/SYNC), TDS + его HOME, LFO MAP на чужой странице */
+    { U.lfo = 0; W.p[P_L0W] = 1; sc(S_LFO, 0); /* SIN для DEST/HOME-кадров */
+      U.dest_show = 1; U.dest_lfo = 0; U.dest_sel = worm_dest_index(P_F1C) > 0 ? worm_dest_index(P_F1C) : 1;
+      shot("lfo_dest_list"); U.dest_show = 0;
+      U.hb |= (1u << 8); shot("lfo_home_modesync"); U.hb &= ~(1u << 8);
+      W.p[P_L0W] = 7; shot("lfo_tds_main");
+      U.hb |= (1u << 8); shot("lfo_tds_home"); U.hb &= ~(1u << 8); W.p[P_L0W] = 1;
+      sc(S_OSC, 0); U.map = 1; U.map_lfo = 0; U.map_di = worm_dest_index(P_OW); shot("lfo_map"); U.map = 0; }
 
     /* FX */
     sc(S_FX, 0); shot("06_FX_tab1"); sc(S_FX, 1); shot("06_FX_tab2"); sc(S_FX, 2); shot("06_FX_tab3");
@@ -111,6 +129,10 @@ int main(void)
     W.theme = 3; sc(S_SET, 4); shot("22_SETTINGS_tab5_COLOR_MM");
     W.theme = 0;
     sc(S_SET, 5); shot("22_SETTINGS_tab6_SEQ");
+    sc(S_SET, 6); shot("22_SETTINGS_tab7_MIDIIN");
+    sc(S_SET, 7); shot("22_SETTINGS_tab8_INROUTE");
+    sc(S_SET, 8); shot("22_SETTINGS_tab9_LANG");
+    sc(S_SET, 9); shot("22_SETTINGS_tab10_SYNC");
 
     /* GRID SIZE */
     W.tr[1].len = 12; W.tr[3].len = 10; W.tr[4].len = 32; sc(S_GRIDSZ, 0); shot("26_GRID_SIZE_tab1");
