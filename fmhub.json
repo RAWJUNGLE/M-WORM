@@ -6,7 +6,7 @@
   ],
   "cheat": "https://rawjungle.github.io/M-WORM/MANUAL_EN.html",
   "image": "docs/card.png",
-  "color": "#E5F21C",
+  "color": "#FF6B00",
   "sounds": "own: wavetables generated from my own source WAVs",
   "verify": "hub-e77cef54"
 }
