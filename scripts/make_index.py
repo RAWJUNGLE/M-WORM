@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "src" / "fm1-base" / "web"
 
 PRODUCT = "FM-1_239300"
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 
 
 def strip_module(src):
@@ -1640,12 +1640,12 @@ def main():
     pkg_path = ROOT / "m-worm.fwsc"
     raw = pkg_path.read_bytes()
     sha = hashlib.sha256(raw).hexdigest()
-    if sha != "57cf14033d7997f22dcf49c69af33b5f48200c20102b371c146fb0d5ec4b1a2e":
+    if sha != "6bdde92888d497aa6757a75e56d43a3dd2c824aecaa496d83b7a3f9702614e66":
         print(f"warning: {pkg_path} sha256 is {sha}, expected the embedded release package", file=sys.stderr)
     mrr_path = ROOT / "m-worm_MRR.fwsc"
     mrr_raw = mrr_path.read_bytes()
     mrr_sha = hashlib.sha256(mrr_raw).hexdigest()
-    if mrr_sha != "cd0f7601246b6b2c30792e31690e20ff20c0052017e12b8fc39937b41f665a64":
+    if mrr_sha != "50fff3d27ff3b583b1b26adf11a86157fbca16ee3a575bae36360f9b9b588b50":
         print(f"warning: {mrr_path} sha256 is {mrr_sha}, expected the embedded mirror package", file=sys.stderr)
     lib = "\n".join(strip_module((WEB / f).read_text(encoding="utf-8"))
                     for f in ("fm1ports.js", "fm1pkg.js", "fm1ota.js"))

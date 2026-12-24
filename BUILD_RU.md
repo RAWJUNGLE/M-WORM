@@ -48,7 +48,7 @@ python3 tools/build.py mworm
 src/fm1-base/mworm/build/m-worm.fwsc   # identity FM-1_239300
 ```
 
-Контрольные числа (m-worm.fwsc, COMB, без зеркала): образ `578980 B`, RAM `.data+.bss` `98116 / 98304`, pool `340080 / 344064`. Зеркальный пакет (m-worm_MRR.fwsc, без COMB): образ `580472 B`, RAM `98148 / 98304`, pool `343632 / 344064`. Обе сборки проверены на устройстве; SHA256 (m-worm.fwsc) `57cf14033d7997f22dcf49c69af33b5f48200c20102b371c146fb0d5ec4b1a2e`, SHA256 (m-worm_MRR.fwsc) `cd0f7601246b6b2c30792e31690e20ff20c0052017e12b8fc39937b41f665a64`.
+Контрольные числа (m-worm.fwsc, COMB, без зеркала): образ `579784 B`, RAM `.data+.bss` `98116 / 98304`, pool `340080 / 344064`. Зеркальный пакет (m-worm_MRR.fwsc, без COMB): образ `581464 B`, RAM `98148 / 98304`, pool `343632 / 344064`. SHA256 (m-worm.fwsc) `6bdde92888d497aa6757a75e56d43a3dd2c824aecaa496d83b7a3f9702614e66`, SHA256 (m-worm_MRR.fwsc) `50fff3d27ff3b583b1b26adf11a86157fbca16ee3a575bae36360f9b9b588b50`.
 
 ## 5. Прошивка
 

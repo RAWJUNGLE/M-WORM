@@ -63,7 +63,7 @@ PLIST = [
     'ATK', 'DEC', 'SUS', 'REL', 'DEST', 'DEPTH', 'DRIVE', 'PAN', 'VOL', 'DRIVE',
     'PAN', 'VOL', 'DRIVE', 'PAN', 'VOL', 'DRIVE', 'PAN', 'VOL', 'E.HITS', 'E.OFS',
     'E.LIMIT', 'E.MUTE', 'SCALE', 'ROOT', 'CHORD', 'TRANSP', 'CLICK', 'VOL', 'PRE', 'SOUND',
-    '-', '-', '-', '-', 'DIR', 'LENGTH', 'SPEED', 'SWING', 'PAGES', 'VIEW',
+    'QUANT', '-', '-', '-', 'DIR', 'LENGTH', 'SPEED', 'SWING', 'PAGES', 'VIEW',
     'STEP', 'mTIME', 'LEVEL', 'LEVEL', 'LEVEL', 'LEVEL', 'LEVEL', 'LEVEL', 'LEVEL', 'LEVEL',
     'ARPMOD', 'ARPSPD', 'ARPOCT', 'ARPGAT', 'QUANT',
 ]

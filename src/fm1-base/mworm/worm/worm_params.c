@@ -117,11 +117,11 @@ const uint8_t worm_fm_slot[FM_N] = {
 const float worm_fm_rc[FM_NRC]={.25f,.5f,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};   /* C: почти целые */
 const float worm_fm_ra[FM_NRA]={.25f,.5f,.75f,1,1.25f,1.5f,1.75f,2,2.5f,3,3.5f,4,4.5f,5,5.5f,6,6.5f,7,7.5f,8,9,10,11,12,13,14,15,16};   /* A: богаче */
 const float worm_fm_rb[FM_NRB]={.25f,.5f,1,2,3,4,5,6,8,12,16};   /* B1/B2: пара по кругу, B2 — младшая цифра (индекс = i1*11+i2) */
-enum { K_ALGO,K_RC,K_RA,K_RB,K_HARM,K_NUM,K_MIX,K_OFS,K_ONOFF,K_PHRT };
+enum { K_ALGO,K_RC,K_RA,K_RB,K_HARM,K_NUM,K_MIX,K_OFS,K_ONOFF,K_PHRT,K_FDBK };
 typedef struct { const char *lb, *it; int16_t mn, mx, df; uint8_t kind; } fmd_t;
 static const fmd_t FMD[FM_N] = {
  {"ALGO","Algorithm",0,7,0,K_ALGO},{"RAT C","Ratio C",0,FM_NRC-1,2,K_RC},{"RAT A","Ratio A",0,FM_NRA-1,3,K_RA},{"RAT B","Ratio B",0,FM_NRB*FM_NRB-1,24,K_RB},
- {"HARM","Harmonics",-52,52,0,K_HARM},{"DTUN","Detune",0,127,0,K_NUM},{"FDBK","Feedback",0,127,0,K_NUM},{"MIX","Mix",0,127,64,K_MIX},
+ {"HARM","Harmonics",-52,52,0,K_HARM},{"DTUN","Detune",0,127,0,K_NUM},{"FDBK","Feedback",0,127,0,K_FDBK},{"MIX","Mix",0,127,64,K_MIX},
  {"OFS C","Ratio C Offset",0,127,64,K_OFS},{"OFS A","Ratio A Offset",0,127,64,K_OFS},{"OF B1","Ratio B1 Offset",0,127,64,K_OFS},{"OF B2","Ratio B2 Offset",0,127,64,K_OFS},
  {"ATK A","A Attack",0,127,0,K_NUM},{"DEC A","A Decay",0,127,50,K_NUM},{"END A","A End",0,127,0,K_NUM},{"LEV A","A Level",0,127,50,K_NUM},
  {"ATK B","B Attack",0,127,0,K_NUM},{"DEC B","B Decay",0,127,50,K_NUM},{"END B","B End",0,127,0,K_NUM},{"LEV B","B Level",0,127,50,K_NUM},
@@ -146,6 +146,7 @@ void worm_fm_fmt(int k,int v,char *o){const fmd_t *d=&FMD[k];char a[10],b[10];if
  case K_OFS:{int x=v-64,u=x<0?-x:x,m=(u*625+50)/100;if(!x)strcpy(o,"0");else sprintf(o,"%c%d.%02d",x<0?'-':'+',m/100,m%100);break;}   /* шаг 1/16 */
  case K_ONOFF:strcpy(o,v?"ON":"OFF");break;
  case K_PHRT:{static const char *const N[5]={"OFF","ALL","C","AB","A+B2"};strcpy(o,N[v]);break;}
+  case K_FDBK:{int x=v*12000/127;sprintf(o,"%d.%02d",x/100,x%100);break;}   /* мануал: FDBK 0.00–120.00 (храним 0..127) */
  default:sprintf(o,"%d",v);}}
 
 /* ================= DEST: группы, порядок, имена ================= */

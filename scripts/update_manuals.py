@@ -29,10 +29,10 @@ SHOTS = ROOT / "screenshots"
 CSS_EXTRA = ".ver{margin-top:18px;font-weight:700;color:#000}\ntable.keys{width:100%;border-collapse:separate;border-spacing:0 6px;margin:4px 0 14px}table.keys td{padding:7px 12px;background:var(--code);border:0}table.keys td:first-child{width:210px;border-radius:8px 0 0 8px;white-space:nowrap}table.keys td:last-child{border-radius:0 8px 8px 0;font-size:15px}table.keys kbd{font-size:.95em}\nsection header{justify-content:flex-start}section header h2{margin-left:12px}\n@page{margin:12mm}\n@media print{body{background:#fff}nav{display:none}.hero{background:#fff;color:#000;border-bottom:2px solid #000}.hero img{display:block}.hero h1 span{color:#000}.wrap{display:block;max-width:none}section{break-inside:auto;border:0;padding:0 0 10px;margin:0 0 16px;background:transparent}h2,h3{break-after:avoid}p,li{orphans:3;widows:3}figure,.shots,table.keys{break-inside:avoid}.shots img{width:100%;height:auto}img{max-width:100%}}\n"
 
 RU = {
-    "title": "M-WORM — руководство пользователя 1.6.1",
+    "title": "M-WORM — руководство пользователя 1.6.2",
     "hero_old": "Руководство пользователя грувбокса на базе M-VAVE FM-1: синтез, секвенсор, эффекты, MIDI и USB.",
     "hero_new": "",
-    "ver": "Версия 1.6.1 · 14 декабря 2026",
+    "ver": "Версия 1.6.2 · 24 декабря 2026",
     "nav_old": '<a href="#cheat">Шпаргалка</a>',
     "nav_new": '<a href="#cheat">Шпаргалка</a>',
     # Cheat sheet body (owner rewrite, 2026-12-16): full section content after the header.
@@ -105,8 +105,8 @@ RU = {
 <div class="shots"><figure><img alt="09_FM_tab2" width="240" height="240"><figcaption>Страница 2/7: HARM · DTUN · FDBK · MIX</figcaption></figure></div>
 <p><b>Страница 2 (FM HARM).</b></p>
 <ul>
-<li><b>K1</b> HARM — гармоники: форма волны одного оператора, от чистого синуса в центре через пилу (справа) и прямоугольник к «колоколу» слева.</li>
-<li><b>K2</b> DTUN — расстройка.</li>
+<li><b>K1</b> HARM — гармоники: минус — форма волны несущего C, плюс — операторов A и B1; от чистого синуса в центре через пилу (справа) и прямоугольник к «колоколу» (слева).</li>
+<li><b>K2</b> DTUN — расстройка операторов A и B2 (до ~64 едва заметна, дальше сильнее).</li>
 <li><b>K3</b> FDBK — обратная связь оператора с FDBK по алгоритму.</li>
 <li><b>K4</b> MIX — кроссфейд между выходами X и Y (на экране — пара чисел, например 60:40).</li>
 </ul>
@@ -132,22 +132,22 @@ RU = {
 <li><b>K1</b> ATK B — атака.</li>
 <li><b>K2</b> DEC B — спад.</li>
 <li><b>K3</b> END B — конечный уровень.</li>
-<li><b>K4</b> LEV B — уровень оператора B.</li>
+<li><b>K4</b> LEV B — морфит уровень B1↔B2: до 43 растёт B1, 43–85 — кроссфейд, дальше только B2.</li>
 </ul>
 <div class="shots"><figure><img alt="09_FM_tab6" width="240" height="240"><figcaption>Страница 6/7: DEL A · TRG A · RST A · PHRT</figcaption></figure></div>
 <p><b>Страница 6 (FM TRG A).</b> Триггеры оператора A:</p>
 <ul>
 <li><b>K1</b> DEL A — задержка запуска.</li>
-<li><b>K2</b> TRG A — триггер (вкл/выкл).</li>
-<li><b>K3</b> RST A — сброс (вкл/выкл).</li>
+<li><b>K2</b> TRG A — режим огибающей: ON — triggered (атака → спад в END сразу), OFF — gated (sustain на уровне LEV, спад в END после отпускания ноты).</li>
+<li><b>K3</b> RST A — сброс огибающей при ретриггере: ON — с нуля, OFF — атака от текущего уровня.</li>
 <li><b>K4</b> PHRT — сброс фазы при триггере: OFF / ALL / C / AB / A+B2.</li>
 </ul>
 <div class="shots"><figure><img alt="09_FM_tab7" width="240" height="240"><figcaption>Страница 7/7: DEL B · TRG B · RST B</figcaption></figure></div>
 <p><b>Страница 7 (FM TRG B).</b> Триггеры оператора B:</p>
 <ul>
 <li><b>K1</b> DEL B — задержка запуска.</li>
-<li><b>K2</b> TRG B — триггер (вкл/выкл).</li>
-<li><b>K3</b> RST B — сброс (вкл/выкл).</li>
+<li><b>K2</b> TRG B — режим огибающей: ON — triggered (атака → спад в END сразу), OFF — gated (sustain на уровне LEV, спад в END после отпускания ноты).</li>
+<li><b>K3</b> RST B — сброс огибающей при ретриггере: ON — с нуля, OFF — атака от текущего уровня.</li>
 </ul>
 <h3>WT — табличная волна</h3>
 <div class="shots"><figure><img alt="01_OSC_WT_tab1" width="240" height="240"><figcaption>WT, страница 1 (OSC1): TABLE · POS · TUNE · OCT (пунктир — исходная форма)</figcaption></figure></div>
@@ -639,14 +639,14 @@ RU = {
 </ul>
 <p><b>Нюансы.</b> Ведомые настройки не удаляются — просто игнорируются, пока линк включён; ведущие (E0, E1, F1) работают как обычно. FREE ENV (E4) линки не затрагивают. Состояние хранится в записи паттерна и переживает SAVE/перезагрузку; в старых банках без линков всё выключено. Экран доступен только на обычных звуковых дорожках: на ударных (FM-DRUM / MD) и MIDI-дорожках кнопка ENV неактивна.</p>
 """,
-    "footer": "M-WORM 1.6.1 · 14 декабря 2026 · руководство пользователя",
+    "footer": "M-WORM 1.6.2 · 24 декабря 2026 · руководство пользователя",
 }
 
 EN = {
-    "title": "M-WORM — User Manual 1.6.1",
+    "title": "M-WORM — User Manual 1.6.2",
     "hero_old": "User manual for the M-VAVE FM-1 groovebox: synthesis, sequencer, effects, MIDI and USB.",
     "hero_new": "",
-    "ver": "Version 1.6.1 · 14 December 2026",
+    "ver": "Version 1.6.2 · 24 December 2026",
     "nav_old": '<a href="#cheat">Shortcuts</a>',
     "nav_new": '<a href="#cheat">Shortcuts</a>',
     # Cheat sheet body (owner rewrite, 2026-12-16), mirror of the RU block above.
@@ -718,8 +718,8 @@ EN = {
 <div class="shots"><figure><img alt="09_FM_tab2" width="240" height="240"><figcaption>Page 2/7: HARM · DTUN · FDBK · MIX</figcaption></figure></div>
 <p><b>Page 2 (FM HARM).</b></p>
 <ul>
-<li><b>K1</b> HARM — harmonics: the wave shape of one operator, from a pure sine at centre through saw (right) and square to a “bell” on the left.</li>
-<li><b>K2</b> DTUN — detune.</li>
+<li><b>K1</b> HARM — harmonics: minus shapes carrier C, plus shapes operators A and B1; from a pure sine at centre through saw (right) and square to a “bell” (left).</li>
+<li><b>K2</b> DTUN — detunes operators A and B2 (barely audible up to ~64, stronger above).</li>
 <li><b>K3</b> FDBK — feedback of the algorithm's FDBK operator.</li>
 <li><b>K4</b> MIX — a crossfade between outputs X and Y (shown as a pair, e.g. 60:40).</li>
 </ul>
@@ -745,22 +745,22 @@ EN = {
 <li><b>K1</b> ATK B — attack.</li>
 <li><b>K2</b> DEC B — decay.</li>
 <li><b>K3</b> END B — end level.</li>
-<li><b>K4</b> LEV B — operator B level.</li>
+<li><b>K4</b> LEV B — morphs the B1↔B2 level: B1 rises to 43, 43–85 crossfade, then B2 only.</li>
 </ul>
 <div class="shots"><figure><img alt="09_FM_tab6" width="240" height="240"><figcaption>Page 6/7: DEL A · TRG A · RST A · PHRT</figcaption></figure></div>
 <p><b>Page 6 (FM TRG A).</b> Operator A triggers:</p>
 <ul>
 <li><b>K1</b> DEL A — trigger delay.</li>
-<li><b>K2</b> TRG A — trigger (on/off).</li>
-<li><b>K3</b> RST A — reset (on/off).</li>
+<li><b>K2</b> TRG A — envelope mode: ON — triggered (attack → decay to END right away), OFF — gated (sustain at LEV, decay to END after note-off).</li>
+<li><b>K3</b> RST A — envelope reset on retrigger: ON — from zero, OFF — attack from the current level.</li>
 <li><b>K4</b> PHRT — phase reset on trigger: OFF / ALL / C / AB / A+B2.</li>
 </ul>
 <div class="shots"><figure><img alt="09_FM_tab7" width="240" height="240"><figcaption>Page 7/7: DEL B · TRG B · RST B</figcaption></figure></div>
 <p><b>Page 7 (FM TRG B).</b> Operator B triggers:</p>
 <ul>
 <li><b>K1</b> DEL B — trigger delay.</li>
-<li><b>K2</b> TRG B — trigger (on/off).</li>
-<li><b>K3</b> RST B — reset (on/off).</li>
+<li><b>K2</b> TRG B — envelope mode: ON — triggered (attack → decay to END right away), OFF — gated (sustain at LEV, decay to END after note-off).</li>
+<li><b>K3</b> RST B — envelope reset on retrigger: ON — from zero, OFF — attack from the current level.</li>
 </ul>
 <h3>WT — wavetable</h3>
 <div class="shots"><figure><img alt="01_OSC_WT_tab1" width="240" height="240"><figcaption>WT page 1 (OSC1): TABLE · POS · TUNE · OCT (dashed = source shape)</figcaption></figure></div>
@@ -1252,7 +1252,7 @@ EN = {
 </ul>
 <p><b>Notes.</b> Follower settings are not erased — they are simply ignored while the link is on; the leaders (E0, E1, F1) keep working as usual. FREE ENV (E4) is unaffected. The state lives in the pattern record and survives SAVE/reboot; banks saved before links have them all off. The screen is available on regular audio tracks only: on FM-DRUM / MD and MIDI tracks the ENV button is inactive.</p>
 """,
-    "footer": "M-WORM 1.6.1 · 14 December 2026 · user manual",
+    "footer": "M-WORM 1.6.2 · 24 December 2026 · user manual",
 }
 
 # Section id -> (text block, marker used to detect an earlier run)

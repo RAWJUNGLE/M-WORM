@@ -35,7 +35,7 @@ typedef struct {
  int gate, note, lv, trk;
  float vel, f, fcur, gl;
  uint32_t ph[4], sph, rng;               /* ph[0..1] — OSC1/OSC2, у FM — фазы операторов C, A, B1, B2 */
- float fbm[2];                        /* FM: память обратной связи (fbm[0]) */
+ float fbm[2];                        /* FM: память обратной связи (fbm[0]); fbm[1] — уровень B2 конца прошлого блока (рампы LEV B) */
  float ft[2], fl[2], fmx;                  /* FM: время ENV A / ENV B от триггера, с; fl — уровни A / B в конце прошлого блока (сглаживание скачков) */
  float env[NENV], envo[NENV];         /* envelope now / at the previous block end */
  float svf[2][2], fcl[2];             /* SVF states; smoothed ln(cutoff) */
@@ -52,6 +52,7 @@ typedef struct {
 /* шесть голосов заняли бы ~3.4 КБ пула; пул нужен BSP (буферы USB/BT), поэтому голоса живут в .bss
  * (tam же инициализируются worm_synth_init(): memset(V, 0, sizeof V)). */
 static voice_t V[NVOICE];
+static uint8_t fm_pend[NVOICE];   /* PHRT: маска сброса фаз, отложенная на блок после ретриггера (амп-огибающая к тому блоку идёт от нуля — без щелчка) */
 static int16_t PP[NP];
 static int age_ctr;
 static float last_f[NTRK];
@@ -342,14 +343,31 @@ static void gen_va(float *o, int n, uint32_t *php, uint32_t inc, float dt, int w
 }
 /* ---------------------------------------------------------------- FM: 4 оператора C, A, B1, B2 (как Digitone) ----
  * Топология алгоритмов — worm_fm_algo (worm_params.c, по Appendix A.3). У каждого алгоритма два выхода X и Y; MIX делает между ними
- * кроссфейд (равная мощность). ENV A -> уровень A, ENV B -> уровень B1/B2 (LEV B — макро-уровень обоих); «сплошные» выходы
+ * кроссфейд (равная мощность). ENV A -> уровень A, ENV B -> уровни B1/B2 по кривой LEV B (43/85, мануал 11.5.8);
+ * HARM+: гармоники у A и B1, HARM−: у C (11.3.5); «сплошные» выходы
  * умножаются на этот уровень, «пунктирные» — нет. Амплитуду голоса ведёт общая амп-огибающая (E0). */
-static float fm_env(float t, int atk, int dec, int end, int del) {   /* задержка -> атака -> спад к END (DEC=127: без спада) */
+static float fm_tau(int dec) { return .005f + (float)(dec * dec) * (4.f / 16129.f); }   /* DEC=127 — без спада (особое значение, как до фикса и ждут пресеты): конечный tau уводил модуляцию в END за секунды */
+static __attribute__((noinline)) float fm_env2(float t, int atk, int dec, int end, int del, int gated) {
+ /* огибающие A/B (мануал 11.6.2): gated=0 (ATRG ON) — triggered ADE: задержка -> атака -> спад к END, гейт не держит;
+  * gated=1 (ATRG OFF) — ASDE: t>=0 до note-off (delay/attack/sustain=1, уровень задаёт LEV), t<0 — спад после note-off
+  * (|t| = время с отпускания, сдвиг фазы кодирует уровень в момент отпускания, см. fm_step). noinline: одно тело на все вызовы (слот впритык). */
+ const float e = (float)end * (1.f / 127.f), tau = dec >= 127 ? 1e30f : fm_tau(dec);   /* DEC=127: tau=∞ — без спада (обе ветки спада дают 1) */
+ if (gated && t < 0.f) return e + (1.f - e) * expf(t / tau);
  const float td = (float)(del * del) * (2.f / 16129.f); t -= td; if (t < 0.f) return 0.f;
  const float at = (float)(atk * atk) * (3.f / 16129.f); if (t < at) return t / at;
- if (dec >= 127) return 1.f;
- const float e = (float)end * (1.f / 127.f), tau = .005f + (float)(dec * dec) * (4.f / 16129.f);
- return e + (1.f - e) * expf(-(t - at) / tau);
+ return gated ? 1.f : e + (1.f - e) * expf(-(t - at) / tau);
+}
+static __attribute__((noinline)) void fm_step(float *ftp, int tg, int rel, int at, int dc, int en, int del, float dts, float *e0, float *e1) {
+ /* один шаг огибающей A/B за блок: gated-переход в спад по note-off (уровень отпускания кодируется сдвигом фазы), значения в начале/конце блока */
+ float ft = *ftp;
+ if (!tg && rel && ft >= 0.f) {
+  const float ec = fm_env2(ft, at, dc, en, del, 1), e = (float)en * (1.f / 127.f);
+  if (ec <= e) ft = -1e9f;
+  else { const float rr = (ec - e) / (1.f - e), sh = rr > 0.f ? -fm_tau(dc) * logf(rr) : 0.f; ft = sh > 0.f ? -sh : -1e-9f; } }
+ *e0 = fm_env2(ft, at, dc, en, del, !tg);
+ ft += (tg || ft >= 0.f) ? dts : -dts;   /* gated-спад: время течёт от отпускания (ft отрицательное) */
+ *e1 = fm_env2(ft, at, dc, en, del, !tg);
+ *ftp = ft;
 }
 static inline float htab(const int16_t *a, const int16_t *b, float fr, uint32_t ph) {
  const uint32_t i = ph >> 25, j = (i + 1) & 127; const float f = (float)(ph & 0x1FFFFFFu) * (1.f / 33554432.f);
@@ -358,15 +376,15 @@ static inline float htab(const int16_t *a, const int16_t *b, float fr, uint32_t 
  const float x1 = (float)b[i] + (float)(b[j] - b[i]) * f;
  return (x0 + (x1 - x0) * fr) * (1.f / 32768.f);
 }
-typedef struct { uint32_t inc[4]; int al, hop, fade; const int16_t *ha, *hb; float hf, fq, wx, wy, dwx, dwy, la, dla, lb, dlb; } fm4_t;
+typedef struct { uint32_t inc[4]; int al, hm, fade; const int16_t *ha, *hb; float hf, fq, wx, wy, dwx, dwy, la, dla, lb1, dlb1, lb2, dlb2; } fm4_t;   /* hm: маска операторов с HARM-таблицей (бит op) */
 static void gen_fm4(float *o, int n, uint32_t *ph, float *fbp, const fm4_t *c, float g, float dg) {
  const fmalg_t *A = &worm_fm_algo[c->al];
  unsigned used = A->xd | A->xs | A->yd | A->ys;   /* нужные операторы: выходы и (рекурсивно) их модуляторы */
  for (int r = 0; r < 3; r++) for (int op = 0; op < 4; op++) if (used >> op & 1) used |= A->mod[op];
- const int fo = A->fb; float fb = *fbp, la = c->la, lb = c->lb, wx = c->wx, wy = c->wy, z[4] = {0.f, 0.f, 0.f, 0.f}, y[4] = {0.f, 0.f, 0.f, 0.f};
+ const int fo = A->fb; float fb = *fbp, la = c->la, lb1 = c->lb1, lb2 = c->lb2, wx = c->wx, wy = c->wy, z[4] = {0.f, 0.f, 0.f, 0.f}, y[4] = {0.f, 0.f, 0.f, 0.f};
  uint32_t p[4] = {ph[0], ph[1], ph[2], ph[3]};
  for (int i = 0; i < n; i++) {
-  const float lev[4] = {1.f, la, lb, lb};
+  const float lev[4] = {1.f, la, lb1, lb2};
   for (int k = 0; k < 4; k++) {
    const int op = A->ord[k];
    if (!(used >> op & 1)) continue;
@@ -374,7 +392,7 @@ static void gen_fm4(float *o, int n, uint32_t *ph, float *fbp, const fm4_t *c, f
    for (int j = 0; j < 4; j++) if (mm >> j & 1) m += z[j];
    if (m != 0.f) { float u = m * 1.5f; u -= (float)(int32_t)(u + (u > 0.f ? .5f : -.5f)); q += (uint32_t)(int32_t)(u * 4294967296.f * .999f); }
    if (op == fo && c->fq > 0.f) q += (uint32_t)(int32_t)(fb * c->fq * 2147483648.f * .999f);
-   const float v = op == c->hop ? htab(c->ha, c->hb, c->hf, q) : psin((int32_t)q);
+   const float v = (c->hm >> op) & 1 ? htab(c->ha, c->hb, c->hf, q) : psin((int32_t)q);
    if (op == fo) fb = v;
    y[op] = v; z[op] = v * lev[op];
   }
@@ -385,7 +403,7 @@ static void gen_fm4(float *o, int n, uint32_t *ph, float *fbp, const fm4_t *c, f
    if (A->yd & b) yy += y[op]; if (A->ys & b) yy += z[op];
   }
   o[i] += (x * wx + yy * wy) * g * (c->fade ? (float)(i + 1) / (float)n : 1.f); g += dg;   /* fade: короткий вход на новом голосе — без щелчка со случайной фазы */
-  la += c->dla; lb += c->dlb; wx += c->dwx; wy += c->dwy;
+  la += c->dla; lb1 += c->dlb1; lb2 += c->dlb2; wx += c->dwx; wy += c->dwy;
   for (int op = 0; op < 4; op++) p[op] += c->inc[op];
  }
  for (int op = 0; op < 4; op++) ph[op] = p[op];
@@ -536,39 +554,52 @@ static void voice_run(voice_t *v, int bl, int dst, int vi) {
    else if (al != ALGO_FM) gen_va(dst, bl, &v->ph[k], inc, k ? dB : dA, wv[k], pw[k], v->pwp[k], &v->rng, g0, dg);
   else {   /* FM: 4 оператора. Слоты PLIST -> worm_fm_slot[FM_*] */
    #define FS(k_) mp(v, tp, t, worm_fm_slot[k_])
+   if (!first && fm_pend[vi]) { const uint8_t pm2 = fm_pend[vi]; fm_pend[vi] = 0; for (int q = 0; q < 4; q++) if ((pm2 >> q) & 1) v->ph[q] = 0; }   /* отложенный PHRT прошлого ретриггера: амп-огибающая этого блока от нуля; vi всегда 0..NVOICE-1 (как comb_buf/PB выше) */
    fm4_t c; const int al4 = (int)(FS(FM_ALGO) + .5f) & 7;
    const int ic = (int)(FS(FM_RC) + .5f), ia = (int)(FS(FM_RA) + .5f), ib = (int)(FS(FM_RB) + .5f);
    const float rc = worm_fm_rc[ic < 0 ? 0 : ic >= FM_NRC ? FM_NRC - 1 : ic], ra = worm_fm_ra[ia < 0 ? 0 : ia >= FM_NRA ? FM_NRA - 1 : ia];
    const int ib1 = ib < 0 ? 0 : ib >= FM_NRB * FM_NRB ? FM_NRB * FM_NRB - 1 : ib;
    float r[4] = {rc + (FS(FM_OC) - 64.f) * (1.f / 16.f), ra + (FS(FM_OA) - 64.f) * (1.f / 16.f),
                  worm_fm_rb[ib1 / FM_NRB] + (FS(FM_OB1) - 64.f) * (1.f / 16.f), worm_fm_rb[ib1 % FM_NRB] + (FS(FM_OB2) - 64.f) * (1.f / 16.f)};
-   const float dt = FS(FM_DTUN) * (1.f / 127.f) * (30.f / 1200.f), pab = vmod(t, P_VPAB) * 2.f;
-   const float mul[4] = {1.f, exp2f(dt + pab), exp2f(-dt), exp2f(dt * .5f + pab)};
+   const float dtv = FS(FM_DTUN) * (1.f / 127.f), dt = dtv * dtv * (60.f / 1200.f), pab = vmod(t, P_VPAB) * 2.f;   /* DTUN (мануал 11.3.6): смещение только A и B2, до ~64 едва заметное — кривая квадратичная; макс. 60 центов на A (30 центов было не слышно) */
+   const float mul[4] = {1.f, exp2f(dt + pab), 1.f, exp2f(dt * .5f + pab)};
    for (int q = 0; q < 4; q++) { float x = dA * (r[q] < 0.f ? 0.f : r[q]) * mul[q]; c.inc[q] = (uint32_t)(int32_t)(fclamp(x, 0.f, .49f) * 4294967296.f); }
-   /* огибающие A / B: время от триггера; TRG выкл — легато не перезапускает, RST выкл — перезапуск без задержки */
+   /* огибающие A / B (мануал 11.6): TRG ON — triggered ADE, OFF — gated ASDE (sustain на уровне LEV, спад в END после note-off);
+    * RST ON — рестарт с нуля, OFF — атака от текущего уровня; PHRT — сброс фаз операторов при каждом триггере */
    const int dl_[2] = {(int)(FS(FM_ADEL) + .5f), (int)(FS(FM_BDEL) + .5f)};
    const int tg_[2] = {(int)(FS(FM_ATRG) + .5f), (int)(FS(FM_BTRG) + .5f)}, rs_[2] = {(int)(FS(FM_ARST) + .5f), (int)(FS(FM_BRST) + .5f)};
+   const int at_[2] = {(int)(FS(FM_ATKA) + .5f), (int)(FS(FM_ATKB) + .5f)}, dc_[2] = {(int)(FS(FM_DECA) + .5f), (int)(FS(FM_DECB) + .5f)}, en_[2] = {(int)(FS(FM_ENDA) + .5f), (int)(FS(FM_ENDB) + .5f)};
    const int ph_ = (int)(FS(FM_PHRT) + .5f); static const uint8_t PM[5] = {0, 15, 1, 14, 10};
-   if (first || rs_now) {   /* фазы сбрасываем только на новом голосе: на ретриггере сброс посреди звука даёт щелчок */
-    for (int q = 0; q < 2; q++) if (first || tg_[q]) v->ft[q] = first || rs_[q] ? 0.f : (float)(dl_[q] * dl_[q]) * (2.f / 16129.f);
+   const int pm_ = PM[ph_ < 0 || ph_ > 4 ? 0 : ph_];   /* PHRT в слоте P_OPI: модуль может увести за 0..4 в обе стороны */
+   if (first || rs_now) {
+    for (int q = 0; q < 2; q++) {
+     if (first) v->ft[q] = 0.f;
+     else if (tg_[q]) { if (rs_[q]) v->ft[q] = 0.f;
+      else { const float ec = fm_env2(v->ft[q], at_[q], dc_[q], en_[q], dl_[q], v->ft[q] < 0.f || !tg_[q]);
+             v->ft[q] = (float)(dl_[q] * dl_[q]) * (2.f / 16129.f) + ec * (float)(at_[q] * at_[q]) * (3.f / 16129.f); } }   /* RST OFF: перемотка в точку атаки с текущим уровнем */
+     else if (v->ft[q] < 0.f) v->ft[q] = 0.f; }   /* gated: прошлая нота отпущена и огибающая спадает — новый цикл; ещё звучащий sustain ретриггер не перезапускает */
     const uint32_t hs = v->rng + (uint32_t)v->note * 40503u;   /* детерминированно: rng задаётся при note-on */
-    for (int q = 0; q < 4; q++) { uint32_t h = (hs + (uint32_t)q * 0x9E3779B9u) * 2246822519u; h ^= h >> 15; if (!first) continue; if (PM[ph_ < 0 || ph_ > 4 ? 0 : ph_] >> q & 1)   /* PHRT в слоте P_OPI: модуль может увести за 0..4 в обе стороны */ v->ph[q] = 0; else v->ph[q] = h; }
+    for (int q = 0; q < 4; q++) { uint32_t h = (hs + (uint32_t)q * 0x9E3779B9u) * 2246822519u; h ^= h >> 15;
+     if (first) v->ph[q] = (pm_ >> q) & 1 ? 0 : h; }   /* PHRT и на ретриггерах (мануал 11.6.4) — но сбросом на следующем блоке (fm_pend): здесь голос ещё на хвосте прошлой ноты, мгновенный сброс фаз = щелчок */
+    fm_pend[vi] = first ? 0 : (uint8_t)pm_;
    }
    const float dts = (float)bl * (1.f / (float)WORM_FS);
    float e0[2], e1[2];
-   for (int q = 0; q < 2; q++) { const int b = q ? FM_ATKB : FM_ATKA;
-    const int at = (int)(FS(b) + .5f), dc = (int)(FS(b + 1) + .5f), en = (int)(FS(b + 2) + .5f);
-    e0[q] = fm_env(v->ft[q], at, dc, en, dl_[q]); v->ft[q] += dts; e1[q] = fm_env(v->ft[q], at, dc, en, dl_[q]); }
-   const float lA = FS(FM_LEVA) * (1.f / 127.f), lB = FS(FM_LEVB) * (1.f / 127.f);
-   /* уровни A/B идут от конца прошлого блока к концу этого: скачок огибающей (ретриггер, ручка LEV) не слышен как щелчок */
-   c.la = first ? e0[0] * lA : v->fl[0]; c.lb = first ? e0[1] * lB : v->fl[1]; v->fl[0] = e1[0] * lA; v->fl[1] = e1[1] * lB;
-   c.dla = (v->fl[0] - c.la) * ibl; c.dlb = (v->fl[1] - c.lb) * ibl; c.fade = first;
+   for (int q = 0; q < 2; q++) fm_step(&v->ft[q], tg_[q], v->rel, at_[q], dc_[q], en_[q], dl_[q], dts, &e0[q], &e1[q]);
+   const float lbv = FS(FM_LEVB);   /* LEV B по кривой 43/85 (мануал 11.5.8): до 43 растёт B1, 43–85 кроссфейд, дальше только B2 — не общий уровень обоих B */
+   float cb1 = lbv <= 0.f ? 0.f : lbv < 43.f ? lbv / 43.f : lbv < 85.f ? (85.f - lbv) / 42.f : 0.f;
+   float cb2 = lbv <= 43.f ? 0.f : lbv < 85.f ? (lbv - 43.f) / 42.f : 1.f;
+   const float lA = FS(FM_LEVA) * (1.f / 127.f);
+   /* уровни A/B1/B2 идут от конца прошлого блока к концу этого: скачок огибающей (ретриггер, ручка LEV) не слышен как щелчок */
+   c.la = first ? e0[0] * lA : v->fl[0]; c.lb1 = first ? e0[1] * cb1 : v->fl[1]; c.lb2 = first ? e0[1] * cb2 : v->fbm[1];
+   v->fl[0] = e1[0] * lA; v->fl[1] = e1[1] * cb1; v->fbm[1] = e1[1] * cb2;
+   c.dla = (v->fl[0] - c.la) * ibl; c.dlb1 = (v->fl[1] - c.lb1) * ibl; c.dlb2 = (v->fbm[1] - c.lb2) * ibl; c.fade = first;
    { const float m1 = fclamp(FS(FM_MIX) * (1.f / 127.f), 0.f, 1.f), m0 = first ? m1 : v->fmx; v->fmx = m1;   /* MIX: кроссфейд X<->Y, равная мощность; плавно по блоку */
      c.wx = sqrtf(1.f - m0); c.wy = sqrtf(m0); c.dwx = (sqrtf(1.f - m1) - c.wx) * ibl; c.dwy = (sqrtf(m1) - c.wy) * ibl; }
    c.al = al4;
    c.fq = fclamp(FS(FM_FDBK) * (1.f / 127.f) * .9f, 0.f, .9f);
    { const int h = (int)(FS(FM_HARM) + (FS(FM_HARM) < 0.f ? -.5f : .5f)); const int hh = h < 0 ? -h : h; const float fr = (float)(hh > 52 ? 52 : hh) * .5f; int i0 = (int)fr; if (i0 > FM_NH - 1) i0 = FM_NH - 1;
-    const int i1 = i0 + 1 < FM_NH ? i0 + 1 : i0; c.hop = h > 0 ? 0 : h < 0 ? 1 : -1; c.ha = worm_fm_harm[i0]; c.hb = worm_fm_harm[i1]; c.hf = fr - (float)i0; }
+    const int i1 = i0 + 1 < FM_NH ? i0 + 1 : i0; c.hm = h > 0 ? 6 : h < 0 ? 1 : 0;   /* HARM+ -> A+B1 (биты 2|4), HARM- -> C (бит 1): мануал 11.3.5 */ c.ha = worm_fm_harm[i0]; c.hb = worm_fm_harm[i1]; c.hf = fr - (float)i0; }
    gen_fm4(dst, bl, v->ph, &v->fbm[0], &c, g0, dg);
    #undef FS
   }
@@ -654,7 +685,7 @@ void worm_synth_click(int acc, int vol) { clk_n = 2200; clk_f = acc ? 1500.f : 1
 
 void worm_synth_init(void) {
  age_ctr = 0;   /* воспроизводимость: rng голосов (фазы FM при PHRT OFF) не зависит от прошлых прогонов */
- memset(V, 0, sizeof V); memset(aut_on, 0, sizeof aut_on); memset(lfo_mod, 0, sizeof lfo_mod); memset(lph, 0, sizeof lph); memset(lfo_v, 0, sizeof lfo_v);
+ memset(V, 0, sizeof V); memset(fm_pend, 0, sizeof fm_pend); memset(aut_on, 0, sizeof aut_on); memset(lfo_mod, 0, sizeof lfo_mod); memset(lph, 0, sizeof lph); memset(lfo_v, 0, sizeof lfo_v);
  for (int t = 0; t < NTRK; t++) { aut_key_step[t] = -1; chv[t] = 1.f; last_f[t] = 0.f; edst[t] = -1; for (int i = 0; i < NLFO; i++) { lfo_on[t][i] = 1; lfo_holdv[t][i] = 0.f; ldst[t][i] = -1; ldx[t][i][0] = ldx[t][i][1] = -1; } }
  memset(dly_buf, 0, sizeof dly_buf); memset(rv_c, 0, sizeof rv_c); memset(rv_a, 0, sizeof rv_a); memset(rv_b, 0, sizeof rv_b); memset(ch_buf, 0, sizeof ch_buf);   /* .pool is not cleared */
  memset(rv_ci, 0, sizeof rv_ci); memset(rv_ai, 0, sizeof rv_ai); memset(rv_bi, 0, sizeof rv_bi); memset(rv_lp, 0, sizeof rv_lp); dly_cur = 0.f; dly_old = 0.f; dly_fade = 0;
